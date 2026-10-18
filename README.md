@@ -1,31 +1,55 @@
-# ai-agent
+# AI Agents for Enterprise IT
 
-Agentes de IA para operações de TI e infraestrutura, prontos para importar, configurar e usar. Cada agente fica numa pasta própria, organizada pela plataforma onde roda, com documentação, modelos e um script de configuração que troca tudo o que é específico da sua organização.
+**Governed AI. Measurable Impact.**
 
-*AI agents for IT operations and infrastructure, ready to import, configure and run. Each agent lives in its own folder, grouped by the platform it runs on, with documentation, templates and a configuration script that replaces everything specific to your organization.*
+Open-source AI agents for enterprise IT operations and infrastructure, designed to improve operational efficiency, strengthen governance, and support measurable business outcomes.
 
-## Agentes / Agents
+Agentes de IA open source para operações de TI e infraestrutura corporativa, projetados para aumentar a eficiência operacional, fortalecer a governança e apoiar resultados mensuráveis para o negócio.
 
-| Agente | Plataforma | O que faz | What it does |
-|---|---|---|---|
-| [**Cisco Meraki ITOps**](n8n/cisco-meraki-agent) | n8n | Diagnostica links WAN, AutoVPN e Wi-Fi Cisco Meraki com dados da Dashboard API, envia relatório diário no Google Chat e propõe mudanças de uplink com aprovação humana | Diagnoses Cisco Meraki WAN links, AutoVPN and Wi-Fi from Dashboard API data, posts a daily report to Google Chat and proposes uplink changes with human approval |
+## Agents / Agentes
 
-## Estrutura / Layout
+| Agent | Platform | Description |
+|---|---|---|
+| [**Cisco Meraki ITOps**](n8n/cisco-meraki-agent) | n8n | Diagnoses Cisco Meraki WAN links, AutoVPN, and Wi-Fi using Dashboard API data; sends daily reports to Google Chat and proposes uplink changes subject to human approval. |
 
-```
-ai-agent/
+## Architecture / Arquitetura
+
+Each agent is organized in its own directory, grouped by execution platform, with dedicated documentation, templates, workflows, and configuration scripts where applicable.
+
+Cada agente fica organizado em seu próprio diretório, agrupado pela plataforma de execução, com documentação, modelos, workflows e scripts de configuração, quando aplicáveis.
+
+```text
+AI-Agents-for-Enterprise-IT/
 ├── n8n/
-│   └── cisco-meraki-agent/     # workflows, agente, skills, docs e scripts
-├── .github/                    # CI por agente e templates de issue
-└── LICENSE
+│   └── cisco-meraki-agent/
+├── .github/
+├── LICENSE
+├── README.md
+└── SECURITY.md
 ```
 
-## Princípios / Principles
+## Engineering Principles / Princípios de Engenharia
 
-- **Dados antes de opinião:** toda conclusão do agente vem com o número que a sustenta. *Every conclusion comes with the number behind it.*
-- **Humano no circuito:** agentes leem; mudanças em produção passam por aprovação explícita. *Agents read; production changes require explicit human approval.*
-- **Sem segredos no repositório:** valores de organização são marcadores, e o CI bloqueia chaves, tokens e e-mails reais. *Org-specific values are placeholders; CI blocks keys, tokens and real emails.*
+- **Evidence over assumptions:** Agent conclusions must be supported by measurable data.
+- **Human-in-the-loop:** Agents may analyze and recommend; production changes require explicit human approval.
+- **Security by design:** Organization-specific values must use placeholders, and secrets must never be committed to the repository.
+- **Transparency and auditability:** Recommendations should be traceable to their supporting evidence.
+- **Measurable impact:** Agents should be evaluated through operational metrics, reliability, and business value.
 
-## Licença / License
+### Princípios em português
 
-[MIT](LICENSE)
+- **Dados antes de opinião:** conclusões sustentadas por evidências mensuráveis.
+- **Humano no circuito:** mudanças em produção exigem aprovação explícita.
+- **Segurança desde a concepção:** segredos não devem ser publicados no repositório.
+- **Transparência e auditabilidade:** recomendações devem ser rastreáveis às evidências que as sustentam.
+- **Impacto mensurável:** avaliação por métricas operacionais, confiabilidade e valor para o negócio.
+
+## Roadmap / Próximos Passos
+
+The project aims to evolve through reusable enterprise AI agents, standardized governance practices, security controls, and measurable operational outcomes.
+
+O projeto busca evoluir com agentes corporativos reutilizáveis, práticas padronizadas de governança, controles de segurança e resultados operacionais mensuráveis.
+
+## License / Licença
+
+Released under the [MIT License](LICENSE).
