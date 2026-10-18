@@ -1,0 +1,10 @@
+# valores reais da sua organização
+config.json
+dist/
+# exports brutos do n8n (podem conter segredos)
+*.export.json
+exports/
+# ambiente
+__pycache__/
+.venv/
+.DS_Store

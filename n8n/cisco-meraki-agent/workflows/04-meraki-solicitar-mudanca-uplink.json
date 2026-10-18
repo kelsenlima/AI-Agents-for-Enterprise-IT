@@ -1,0 +1,2507 @@
+{
+  "name": "solicitar_mudanca_uplink",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "unidade"
+            },
+            {
+              "name": "acao"
+            },
+            {
+              "name": "valor"
+            },
+            {
+              "name": "configuracao_atual"
+            },
+            {
+              "name": "configuracao_proposta"
+            },
+            {
+              "name": "motivo"
+            },
+            {
+              "name": "risco"
+            },
+            {
+              "name": "como_desfazer"
+            },
+            {
+              "name": "janela_sugerida"
+            }
+          ]
+        }
+      },
+      "id": "2901b863-a7f7-4f92-92d2-ea80ddb32b69",
+      "name": "Recebe solicitação do agente",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.meraki.com/api/v1/organizations/__MERAKI_ORG_ID__/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "redes_raw"
+            }
+          }
+        }
+      },
+      "id": "fea81211-7f53-476c-a8d0-cfce4ad707cf",
+      "name": "Lista redes da organização",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -400,
+        128
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Recebe solicitação do agente').first().json;\nconst norm = s => String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();\nconst raw = $input.first().json.redes_raw;\nconst redes = typeof raw === 'string' ? JSON.parse(raw) : (raw || []);\nconst alvo = norm(p.unidade);\nconst rede = redes.find(r => norm(r.name) === alvo) || redes.find(r => norm(r.name).includes(alvo) || alvo.includes(norm(r.name)));\nif (!rede) throw new Error('Network \"' + p.unidade + '\" não encontrada na organização. Use o nome exato do Dashboard.');\nconst acao = norm(p.acao);\nconst valor = norm(p.valor);\nconst ACOES = { load_balance: ['ativar', 'desativar'], ativo_ativo: ['ativar', 'desativar'], wan_principal: ['wan1', 'wan2'] };\nif (!ACOES[acao]) throw new Error('acao inválida: use load_balance, ativo_ativo ou wan_principal.');\nif (!ACOES[acao].includes(valor)) throw new Error('valor inválido para ' + acao + ': use ' + ACOES[acao].join(' ou ') + '.');\nreturn [{ json: Object.assign({}, p, { acao, valor, network_id: rede.id, unidade: rede.name }) }];"
+      },
+      "id": "bc75e483-3af9-49a9-94ee-990c12804b6d",
+      "name": "Valida pedido e acha network",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -176,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.network_id }}/appliance/trafficShaping/uplinkSelection",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {}
+      },
+      "id": "41069c0d-f0df-4756-8de5-05a6bbd3659c",
+      "name": "Lê seleção de uplink atual",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        48,
+        416
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sid",
+              "name": "solicitacao_id",
+              "type": "string",
+              "value": "=MUD-{{ $now.toFormat(\"yyyyMMdd\") }}-{{ Math.random().toString(36).slice(2, 10) }}{{ Math.random().toString(36).slice(2, 10) }}"
+            },
+            {
+              "id": "st",
+              "name": "status",
+              "type": "string",
+              "value": "pendente"
+            },
+            {
+              "id": "exp",
+              "name": "expira_em",
+              "type": "string",
+              "value": "={{ $now.plus({ hours: 2 }).toISO() }}"
+            },
+            {
+              "id": "ori",
+              "name": "solicitacao_origem",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "u",
+              "name": "unidade",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.unidade }}"
+            },
+            {
+              "id": "nid",
+              "name": "network_id",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.network_id }}"
+            },
+            {
+              "id": "ac",
+              "name": "acao",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.acao }}"
+            },
+            {
+              "id": "va",
+              "name": "valor",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.valor }}"
+            },
+            {
+              "id": "ca",
+              "name": "config_antes",
+              "type": "string",
+              "value": "={{ JSON.stringify({ defaultUplink: $json.defaultUplink, loadBalancingEnabled: $json.loadBalancingEnabled, activeActiveAutoVpnEnabled: $json.activeActiveAutoVpnEnabled }) }}"
+            },
+            {
+              "id": "c1",
+              "name": "configuracao_atual",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.configuracao_atual }}"
+            },
+            {
+              "id": "c2",
+              "name": "configuracao_proposta",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.configuracao_proposta }}"
+            },
+            {
+              "id": "c3",
+              "name": "motivo",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.motivo }}"
+            },
+            {
+              "id": "c4",
+              "name": "risco",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.risco }}"
+            },
+            {
+              "id": "c5",
+              "name": "como_desfazer",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.como_desfazer }}"
+            },
+            {
+              "id": "c6",
+              "name": "janela_sugerida",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.janela_sugerida }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "639de8f9-cf47-44c5-acc5-953fd36760b5",
+      "name": "Monta solicitação",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "unidade",
+              "keyValue": "={{ $json.unidade }}"
+            },
+            {
+              "keyName": "acao",
+              "keyValue": "={{ $json.acao }}"
+            },
+            {
+              "keyName": "status",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "substituida",
+            "decidido_em": "={{ $now.toISO() }}",
+            "resultado": "=Substituída por {{ $json.solicitacao_id }}"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6795422b-60d5-4e4c-aecf-eebb75d6d0ed",
+      "name": "Substitui pedidos pendentes iguais",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        496,
+        960
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "solicitacao_id": "={{ $(\"Monta solicitação\").first().json.solicitacao_id }}",
+            "unidade": "={{ $(\"Monta solicitação\").first().json.unidade }}",
+            "network_id": "={{ $(\"Monta solicitação\").first().json.network_id }}",
+            "acao": "={{ $(\"Monta solicitação\").first().json.acao }}",
+            "valor": "={{ $(\"Monta solicitação\").first().json.valor }}",
+            "config_antes": "={{ $(\"Monta solicitação\").first().json.config_antes }}",
+            "configuracao_atual": "={{ $(\"Monta solicitação\").first().json.configuracao_atual }}",
+            "configuracao_proposta": "={{ $(\"Monta solicitação\").first().json.configuracao_proposta }}",
+            "motivo": "={{ $(\"Monta solicitação\").first().json.motivo }}",
+            "risco": "={{ $(\"Monta solicitação\").first().json.risco }}",
+            "como_desfazer": "={{ $(\"Monta solicitação\").first().json.como_desfazer }}",
+            "janela_sugerida": "={{ $(\"Monta solicitação\").first().json.janela_sugerida }}",
+            "status": "={{ $(\"Monta solicitação\").first().json.status }}",
+            "expira_em": "={{ $(\"Monta solicitação\").first().json.expira_em }}",
+            "solicitacao_origem": ""
+          },
+          "schema": [
+            {
+              "id": "solicitacao_id",
+              "displayName": "solicitacao_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "network_id",
+              "displayName": "network_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acao",
+              "displayName": "acao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "valor",
+              "displayName": "valor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "config_antes",
+              "displayName": "config_antes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "configuracao_atual",
+              "displayName": "configuracao_atual",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "configuracao_proposta",
+              "displayName": "configuracao_proposta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "risco",
+              "displayName": "risco",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "como_desfazer",
+              "displayName": "como_desfazer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "janela_sugerida",
+              "displayName": "janela_sugerida",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expira_em",
+              "displayName": "expira_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "solicitacao_origem",
+              "displayName": "solicitacao_origem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2d11da4d-a269-4318-a4ec-86468727bf41",
+      "name": "Registra solicitação pendente",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        496,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const m = $('Monta solicitação').first().json;\nconst REMETENTE = '__SENDER_EMAIL__';\nconst NOME = '__SENDER_NAME__';\nconst APROVADOR = '__APPROVER_EMAIL__';\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\n/g, '<br>');\nconst base = '__N8N_BASE_URL__/webhook/__APPROVAL_WEBHOOK_PATH__?id=' + encodeURIComponent(m.solicitacao_id) + '&decisao=';\nconst html = '<div style=\"font-family:Arial,sans-serif;max-width:640px\">__LOGO_IMG__<h3>Solicitação de mudança de uplink Meraki</h3>'\n  + '<p><b>ID:</b> ' + esc(m.solicitacao_id) + '</p>'\n  + '<p><b>Unidade:</b> ' + esc(m.unidade) + '</p>'\n  + '<p><b>Ação que será aplicada se aprovar:</b> ' + esc(m.acao) + ' = ' + esc(m.valor) + '</p>'\n  + '<p><b>Configuração atual (lida do Meraki agora):</b> ' + esc(m.config_antes) + '</p>'\n  + '<p><b>Configuração atual (descrição):</b><br>' + esc(m.configuracao_atual) + '</p>'\n  + '<p><b>Configuração proposta:</b><br>' + esc(m.configuracao_proposta) + '</p>'\n  + '<p><b>Motivo:</b><br>' + esc(m.motivo) + '</p>'\n  + '<p><b>Risco:</b><br>' + esc(m.risco) + '</p>'\n  + '<p><b>Como desfazer:</b><br>' + esc(m.como_desfazer) + '</p>'\n  + '<p><b>Janela sugerida:</b> ' + esc(m.janela_sugerida) + '</p>'\n  + '<p><b>Válida até:</b> ' + esc(DateTime.fromISO(String(m.expira_em)).setZone('__TIMEZONE__').toFormat('dd/MM HH:mm')) + ' (2h). Antes de aplicar, o sistema confere de novo a configuração, o status da WAN de destino e a perda até o __PRIMARY_HUB_LABEL__ nos últimos 30 min. Se algo não bater, nada é aplicado.</p>'\n  + '<p><a href=\"' + base + 'aprovado\">APROVAR E APLICAR</a> &nbsp;|&nbsp; <a href=\"' + base + 'rejeitado\">REJEITAR</a></p>'\n  + '<p><i>O link abre uma página de confirmação. A mudança só é aplicada no Meraki depois que você clicar em Confirmar.</i></p></div>';\nconst b64 = t => Buffer.from(t, 'utf8').toString('base64');\nconst assunto = '[Aprovação] Mudança de uplink Meraki - ' + m.unidade + ' (' + m.solicitacao_id + ')';\nconst mime = [\n  'From: =?UTF-8?B?' + b64(NOME) + '?= <' + REMETENTE + '>',\n  'To: ' + APROVADOR,\n  'Reply-To: ' + REMETENTE,\n  'Subject: =?UTF-8?B?' + b64(assunto) + '?=',\n  'MIME-Version: 1.0',\n  'Content-Type: text/html; charset=UTF-8',\n  'Content-Transfer-Encoding: base64',\n  '',\n  b64(html)\n].join('\\r\\n');\nconst raw = Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\nreturn [{ json: { raw } }];"
+      },
+      "id": "5972785d-8566-400f-a40c-a550eed64bef",
+      "name": "Monta e-mail de aprovação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw }) }}",
+        "options": {}
+      },
+      "id": "8ef7286b-77a6-4f34-9f41-cd1ec63aaa69",
+      "name": "Envia e-mail ao aprovador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        128
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "__CRED_GMAIL_ID__",
+          "name": "Gmail OAuth2 (remetente)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "solicitacao_id",
+              "type": "string",
+              "value": "={{ $(\"Monta solicitação\").first().json.solicitacao_id }}"
+            },
+            {
+              "id": "r2",
+              "name": "status",
+              "type": "string",
+              "value": "pendente"
+            },
+            {
+              "id": "r3",
+              "name": "mensagem",
+              "type": "string",
+              "value": "=Submetida para aprovação de __APPROVER_EMAIL__. Se aprovada, {{ $(\"Monta solicitação\").first().json.acao }}={{ $(\"Monta solicitação\").first().json.valor }} será aplicado em {{ $(\"Monta solicitação\").first().json.unidade }} após revalidação. Pedido válido por 2h; pedidos pendentes iguais anteriores foram substituídos. Nada foi alterado ainda."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e6b2296a-dacb-4c96-99d9-cb6412fd0320",
+      "name": "Resposta ao agente",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        944,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "path": "__APPROVAL_WEBHOOK_PATH__",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      },
+      "id": "dd565be3-2b58-4783-bb5f-a50997631be5",
+      "name": "Recebe decisão do aprovador",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        224
+      ],
+      "webhookId": "a44fccc6-218f-537f-912b-d76499fb8deb"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "keyValue": "={{ $json.query.id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "1c3f4bfe-9ef7-4493-8c53-ff379bdbff16",
+      "name": "Busca solicitação (link)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -400,
+        352
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = $('Recebe decisão do aprovador').first().json.query || {};\nconst row = $input.first().json || {};\nconst ACT = '__N8N_BASE_URL__/webhook/__APPROVAL_WEBHOOK_PATH__';\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst fmt = d => DateTime.fromJSDate(new Date(d)).setZone('__TIMEZONE__').toFormat('dd/MM HH:mm');\nconst pagina = (t, c) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.5\">__LOGO_IMG__<h3>' + t + '</h3>' + c + '</body></html>';\nconst form = (id, decisao, op, rotulo, cor) => '<form method=\"POST\" action=\"' + ACT + '\" style=\"display:inline-block;margin:6px 8px 6px 0\"><input type=\"hidden\" name=\"id\" value=\"' + esc(id) + '\"><input type=\"hidden\" name=\"decisao\" value=\"' + decisao + '\"><input type=\"hidden\" name=\"op\" value=\"' + op + '\"><button type=\"submit\" style=\"padding:10px 20px;font-size:15px;background:' + cor + ';color:#fff;border:0;border-radius:6px;cursor:pointer\">' + rotulo + '</button></form>';\nconst resumo = r => '<p><b>Unidade:</b> ' + esc(r.unidade) + '<br><b>Ação:</b> ' + esc(r.acao) + ' = ' + esc(r.valor) + '<br><b>Config registrada no pedido:</b> ' + esc(r.config_antes) + '</p>';\nlet html;\nif (!row.solicitacao_id) {\n  html = pagina('Solicitação não encontrada', '<p>' + esc(q.id) + ' não existe. Nada foi alterado.</p>');\n} else {\n  const venc = row.expira_em ? new Date(row.expira_em) : new Date(new Date(row.createdAt).getTime() + 7200000);\n  const vencida = row.status === 'expirada' || (row.status === 'pendente' && venc.getTime() < Date.now());\n  if (row.status !== 'pendente' && row.status !== 'expirada') {\n    html = pagina('Solicitação ' + esc(row.solicitacao_id), '<p>Já decidida: <b>' + esc(row.status) + '</b>' + (row.decidido_em ? ' em ' + fmt(row.decidido_em) : '') + '. Nada foi alterado agora.</p>' + (row.resultado ? '<p>' + esc(row.resultado) + '</p>' : ''));\n  } else if (q.decisao !== 'aprovado') {\n    html = pagina('Rejeitar ' + esc(row.solicitacao_id) + '?', resumo(row) + '<p>Nada será alterado no Meraki.</p>' + form(row.solicitacao_id, 'rejeitado', 'decidir', 'Confirmar rejeição', '#b3261e'));\n  } else if (vencida) {\n    html = pagina('⏰ Solicitação expirada', resumo(row) + '<p>Venceu em ' + fmt(venc) + '. <b>Nada foi aplicado.</b> Os números do pedido podem não valer mais.</p>'\n      + form(row.solicitacao_id, 'aprovado', 'revalidar', 'Refazer teste desta unidade', '#1a73e8')\n      + form(row.solicitacao_id, 'aprovado', 'relatorio', 'Refazer teste de todas (só relatório)', '#5f6368')\n      + '<p style=\"color:#555;font-size:13px\">Desta unidade: mede agora e, se a mudança ainda fizer sentido, mostra os números novos e um Confirmar válido por 15 min. De todas: só envia o relatório completo ao Google Chat; não aprova nada.</p>');\n  } else {\n    html = pagina('Aprovar e aplicar ' + esc(row.solicitacao_id) + '?', resumo(row) + '<p>Válida até ' + fmt(venc) + '. Ao confirmar, o sistema confere de novo a configuração, o status da WAN de destino e a perda até o __PRIMARY_HUB_LABEL__ nos últimos 30 min. Se algo não bater, nada é aplicado.</p>' + form(row.solicitacao_id, 'aprovado', 'decidir', 'Confirmar e aplicar', '#188038'));\n  }\n}\nreturn [{ json: { html } }];"
+      },
+      "id": "96ea3486-c831-40ba-b570-7ffe7bc8d807",
+      "name": "Monta página de decisão",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -176,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Monta página de decisão\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "8f290700-11a0-4f0a-bfeb-5a79a0cdda99",
+      "name": "Mostra página de decisão",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        496,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "__APPROVAL_WEBHOOK_PATH__",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      },
+      "id": "625d3be9-4571-4119-a60f-6d7ae75705ad",
+      "name": "Recebe confirmação",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -672,
+        448
+      ],
+      "webhookId": "63d37862-8599-5e4f-b9b1-e2b3a84f2e66"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "keyValue": "={{ $json.body.id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "73c2342a-5de2-4a82-bb93-370e6e9716a7",
+      "name": "Busca solicitação",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -400,
+        768
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $('Recebe confirmação').first().json.body || {};\nconst row = $input.first().json || {};\nconst op = String(b.op || 'decidir');\nconst ACT = '__N8N_BASE_URL__/webhook/__APPROVAL_WEBHOOK_PATH__';\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst fmt = d => DateTime.fromJSDate(new Date(d)).setZone('__TIMEZONE__').toFormat('dd/MM HH:mm');\nconst pagina = (t, c) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.5\">__LOGO_IMG__<h3>' + t + '</h3>' + c + '</body></html>';\nconst form = (id, decisao, o, rotulo, cor) => '<form method=\"POST\" action=\"' + ACT + '\" style=\"display:inline-block;margin:6px 8px 6px 0\"><input type=\"hidden\" name=\"id\" value=\"' + esc(id) + '\"><input type=\"hidden\" name=\"decisao\" value=\"' + decisao + '\"><input type=\"hidden\" name=\"op\" value=\"' + o + '\"><button type=\"submit\" style=\"padding:10px 20px;font-size:15px;background:' + cor + ';color:#fff;border:0;border-radius:6px;cursor:pointer\">' + rotulo + '</button></form>';\nconst sai = (caminho, html, extra) => [{ json: Object.assign({}, row, extra || {}, { caminho, html }) }];\n\nif (op === 'relatorio') return sai('relatorio', pagina('📊 Relatório completo disparado', '<p>O relatório de todas as unidades está sendo gerado agora e chega no Google Chat em cerca de 2 minutos. É só informativo: nenhuma mudança é aprovada por ele.</p>'));\nif (!row.solicitacao_id) return sai('nao_encontrada', pagina('Solicitação não encontrada', '<p>' + esc(b.id) + ' não existe. Nada foi alterado.</p>'));\nconst aberta = row.status === 'pendente' || row.status === 'expirada';\nif (!aberta) return sai('nao_encontrada', pagina('Solicitação ' + esc(row.solicitacao_id), '<p>Já decidida: <b>' + esc(row.status) + '</b>. Nada foi alterado agora.</p>' + (row.resultado ? '<p>' + esc(row.resultado) + '</p>' : '')));\nif (b.decisao === 'rejeitado') return sai('rejeitada', pagina('❌ Solicitação ' + esc(row.solicitacao_id) + ' rejeitada', '<p>' + esc(row.unidade) + ': ' + esc(row.acao) + ' = ' + esc(row.valor) + '. Nada foi alterado no Meraki.</p>'));\nif (op === 'revalidar') return sai('revalidar', '');\nconst venc = row.expira_em ? new Date(row.expira_em) : new Date(new Date(row.createdAt).getTime() + 7200000);\nif (row.status === 'expirada' || venc.getTime() < Date.now()) {\n  return sai('expirada', pagina('⏰ Solicitação expirada', '<p><b>Unidade:</b> ' + esc(row.unidade) + '<br><b>Ação:</b> ' + esc(row.acao) + ' = ' + esc(row.valor) + '</p><p>Venceu em ' + fmt(venc) + '. <b>Nada foi aplicado.</b></p>'\n    + form(row.solicitacao_id, 'aprovado', 'revalidar', 'Refazer teste desta unidade', '#1a73e8')\n    + form(row.solicitacao_id, 'aprovado', 'relatorio', 'Refazer teste de todas (só relatório)', '#5f6368')));\n}\nreturn sai('checar', '');"
+      },
+      "id": "7eea2461-8d49-45b0-b0a8-637696314fb9",
+      "name": "Avalia pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -176,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.caminho }}",
+                    "rightValue": "^(checar|revalidar)$",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Revalidar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.caminho }}",
+                    "rightValue": "rejeitada",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Rejeitar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.caminho }}",
+                    "rightValue": "expirada",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Expirada"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.caminho }}",
+                    "rightValue": "relatorio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Relatório"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Não encontrada"
+        }
+      },
+      "id": "aefc3f06-13d1-42a9-817c-8e9c3a1ad3f7",
+      "name": "Roteia pedido",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        48,
+        752
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.network_id }}/appliance/trafficShaping/uplinkSelection",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "cfg_raw"
+            }
+          }
+        }
+      },
+      "id": "5df09a14-0b82-4bf6-93e7-1f7597464b3c",
+      "name": "Lê config agora",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        272,
+        768
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.meraki.com/api/v1/organizations/__MERAKI_ORG_ID__/appliance/uplink/statuses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "networkIds[]",
+              "value": "={{ $(\"Avalia pedido\").first().json.network_id }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "status_raw"
+            }
+          }
+        }
+      },
+      "id": "7735f9d1-f681-42af-bdad-1d54643bf8c1",
+      "name": "Lê status das WANs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        496,
+        1152
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.meraki.com/api/v1/organizations/__MERAKI_ORG_ID__/appliance/vpn/stats",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "networkIds[]",
+              "value": "={{ $(\"Avalia pedido\").first().json.network_id }}"
+            },
+            {
+              "name": "timespan",
+              "value": "1800"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "vpn_raw"
+            }
+          }
+        }
+      },
+      "id": "1d26a0ea-43b3-4bfd-bcb9-21e47690d5f6",
+      "name": "Lê túneis últimos 30 min",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        768
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Avalia pedido').first().json;\nconst PERDA_MAX = 2; // % média até o __PRIMARY_HUB_LABEL__, últimos 30 min\nconst ACT = '__N8N_BASE_URL__/webhook/__APPROVAL_WEBHOOK_PATH__';\nconst TZ = '__TIMEZONE__';\nconst parse = v => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return null; } };\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst r1 = v => Math.round(Number(v) * 10) / 10;\nconst pagina = (t, c) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.5\">__LOGO_IMG__<h3>' + t + '</h3>' + c + '</body></html>';\nconst sel = parse($('Lê config agora').first().json.cfg_raw) || {};\nlet sts = parse($('Lê status das WANs').first().json.status_raw) || [];\nlet vpn = parse($input.first().json.vpn_raw) || [];\nif (!Array.isArray(sts)) sts = [sts];\nif (!Array.isArray(vpn)) vpn = [vpn];\n\nconst atual = { defaultUplink: sel.defaultUplink, loadBalancingEnabled: sel.loadBalancingEnabled, activeActiveAutoVpnEnabled: sel.activeActiveAutoVpnEnabled };\nlet antes = {};\ntry { antes = JSON.parse(p.config_antes || '{}'); } catch (e) {}\nconst campo = p.acao === 'wan_principal' ? 'defaultUplink' : (p.acao === 'load_balance' ? 'loadBalancingEnabled' : 'activeActiveAutoVpnEnabled');\nconst alvo = p.acao === 'wan_principal' ? p.valor : p.valor === 'ativar';\nconst jaAplicado = atual[campo] === alvo;\nconst drift = Object.keys(atual).filter(k => antes[k] !== undefined && antes[k] !== atual[k]);\nlet destinos;\nif (p.acao === 'wan_principal') destinos = [p.valor];\nelse if (p.valor === 'ativar') destinos = ['wan1', 'wan2'];\nelse destinos = [String(atual.defaultUplink || 'wan1')];\n\nconst dev = sts.find(d => d && d.networkId === p.network_id) || sts[0] || {};\nconst statusWan = w => { const u = (dev.uplinks || []).find(x => String(x.interface).toLowerCase() === w); return u ? u.status : 'não encontrada'; };\nconst net = vpn.find(n => n && n.networkId === p.network_id) || vpn[0] || {};\nconst peer = (net.merakiVpnPeers || []).find(x => new RegExp('__PRIMARY_HUB_REGEX__', 'i').test(String(x.networkName || '')));\nconst tunel = w => {\n  if (!peer) return null;\n  const l = (peer.lossPercentageSummaries || []).find(x => String(x.senderUplink).toLowerCase() === w);\n  const t = (peer.latencySummaries || []).find(x => String(x.senderUplink).toLowerCase() === w);\n  return l ? { perda: Number(l.avgLossPercentage) || 0, pico: Number(l.maxLossPercentage) || 0, lat: t ? Number(t.avgLatencyMs) || 0 : null } : null;\n};\nconst wans = Array.from(new Set(['wan1', 'wan2'].concat(destinos)));\nconst medidas = wans.map(w => ({ w, status: statusWan(w), t: tunel(w) })).filter(m => m.status !== 'não encontrada' || m.t);\nconst linhas = medidas.map(m => m.w.toUpperCase() + (destinos.includes(m.w) ? ' (destino)' : '') + ': ' + m.status + ' · __PRIMARY_HUB_LABEL__: ' + (m.t ? 'perda ' + r1(m.t.perda) + '% (pico ' + r1(m.t.pico) + '%)' + (m.t.lat !== null ? ' · ' + r1(m.t.lat) + ' ms' : '') : 'sem túnel/estatística'));\n\nconst problemas = [];\nif (!sel || sel.defaultUplink === undefined) problemas.push('não foi possível ler a configuração atual no Meraki');\nif (p.caminho === 'checar' && drift.length) problemas.push('a configuração mudou desde o pedido (' + drift.map(k => k + ': ' + antes[k] + ' → ' + atual[k]).join(', ') + ')');\nif (jaAplicado) problemas.push('a configuração já está como pedido (' + campo + ' = ' + atual[campo] + ')');\ndestinos.forEach(w => {\n  const st = statusWan(w);\n  if (!['active', 'ready'].includes(String(st))) problemas.push(w.toUpperCase() + ' está ' + st);\n  const t = tunel(w);\n  if (!peer) problemas.push('sem túnel até o __PRIMARY_HUB_LABEL__');\n  else if (!t) problemas.push(w.toUpperCase() + ' sem túnel/estatística até o __PRIMARY_HUB_LABEL__ nos últimos 30 min');\n  else if (t.perda >= PERDA_MAX) problemas.push(w.toUpperCase() + ' com perda média de ' + r1(t.perda) + '% até o __PRIMARY_HUB_LABEL__ (limite ' + PERDA_MAX + '%)');\n});\nlet semNecessidade = jaAplicado;\nif (!semNecessidade && p.acao === 'wan_principal' && p.caminho === 'revalidar') {\n  const cur = String(atual.defaultUplink || '');\n  const tc = tunel(cur), ta = tunel(p.valor);\n  if (tc && tc.perda < 0.5 && tc.pico < 15 && (!ta || ta.perda >= tc.perda)) { semNecessidade = true; problemas.push('a WAN atual (' + cur.toUpperCase() + ') está limpa até o __PRIMARY_HUB_LABEL__ e a de destino não está melhor agora'); }\n}\nconst ok = problemas.length === 0;\nconst resumoTxt = DateTime.now().setZone(TZ).toFormat('dd/MM HH:mm') + ' · ' + linhas.join(' | ') + (ok ? ' · OK' : ' · Problemas: ' + problemas.join('; '));\nconst lista = '<ul>' + linhas.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>';\nconst cab = '<p><b>Unidade:</b> ' + esc(p.unidade) + '<br><b>Ação:</b> ' + esc(p.acao) + ' = ' + esc(p.valor) + '<br><b>Config agora:</b> ' + esc(JSON.stringify(atual)) + '</p><p><b>Medição agora (30 min):</b></p>' + lista;\n\nlet resultado, html = '', status_final = '', novo = null;\nlet corpo = null;\nif (p.acao === 'load_balance') corpo = { loadBalancingEnabled: p.valor === 'ativar' };\nelse if (p.acao === 'ativo_ativo') corpo = { activeActiveAutoVpnEnabled: p.valor === 'ativar' };\nelse corpo = { defaultUplink: p.valor };\n\nif (p.caminho === 'checar') {\n  if (ok) resultado = 'aplicar';\n  else { resultado = 'bloquear'; status_final = 'bloqueada_revalidacao'; html = pagina('🛑 Bloqueada na revalidação: nada foi aplicado', cab + '<p><b>Motivo:</b> ' + esc(problemas.join('; ')) + '.</p><p>Se ainda quiser a mudança, peça ao agente uma nova análise.</p>'); }\n} else {\n  if (ok) {\n    resultado = 'nova';\n    const id = 'MUD-' + DateTime.now().setZone(TZ).toFormat('yyyyMMdd') + '-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 16) : Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10)) + 'R';\n    novo = { solicitacao_id: id, expira_em: DateTime.now().plus({ minutes: 15 }).toISO() };\n    html = pagina('🔁 Revalidado: a mudança ainda faz sentido', cab\n      + '<p><b>No pedido original (' + esc(p.solicitacao_id) + '):</b><br>' + esc(p.motivo) + '</p>'\n      + '<p>Nova solicitação <b>' + esc(id) + '</b>, válida por 15 min. Ao confirmar, a checagem roda mais uma vez antes de aplicar.</p>'\n      + '<form method=\"POST\" action=\"' + ACT + '\"><input type=\"hidden\" name=\"id\" value=\"' + esc(id) + '\"><input type=\"hidden\" name=\"decisao\" value=\"aprovado\"><input type=\"hidden\" name=\"op\" value=\"decidir\"><button type=\"submit\" style=\"padding:10px 20px;font-size:15px;background:#188038;color:#fff;border:0;border-radius:6px;cursor:pointer\">Confirmar e aplicar</button></form>'\n      + '<form method=\"POST\" action=\"' + ACT + '\" style=\"margin-top:8px\"><input type=\"hidden\" name=\"id\" value=\"' + esc(id) + '\"><input type=\"hidden\" name=\"decisao\" value=\"rejeitado\"><input type=\"hidden\" name=\"op\" value=\"decidir\"><button type=\"submit\" style=\"padding:8px 16px;background:#b3261e;color:#fff;border:0;border-radius:6px;cursor:pointer\">Rejeitar</button></form>');\n  } else {\n    resultado = 'encerrar';\n    status_final = semNecessidade ? 'expirada_sem_necessidade' : 'expirada';\n    html = pagina(semNecessidade ? '✅ Revalidado: a mudança não é mais necessária' : '🛑 Revalidado: mudança não é segura agora', cab + '<p>' + esc(problemas.join('; ')) + '.</p><p>Pedido ' + esc(p.solicitacao_id) + ' encerrado como <b>' + status_final + '</b>. Nada foi alterado.</p>');\n  }\n}\nreturn [{ json: Object.assign({}, p, { resultado, status_final, html, corpo, revalidacao: resumoTxt, config_agora: JSON.stringify(atual), novo }) }];"
+      },
+      "id": "c8557b9e-64b7-476f-a063-ad7346394ff7",
+      "name": "Avalia revalidação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.resultado }}",
+                    "rightValue": "aplicar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Aplicar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.resultado }}",
+                    "rightValue": "bloquear",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Bloquear"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.resultado }}",
+                    "rightValue": "nova",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Nova solicitação"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.resultado }}",
+                    "rightValue": "encerrar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Encerrar"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "590b8863-c90d-42b5-b41a-dd8b416e428f",
+      "name": "Resultado da revalidação",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1168,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "rejeitado"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7b5b7582-4af4-4ce2-a285-abbc2d5f87ac",
+      "name": "Registra rejeição",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        352
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia pedido\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "5f3b149d-f62b-447e-a5a3-daec621172d1",
+      "name": "Responde rejeição",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        496,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "expirada"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9799dd85-536a-426b-85af-0a151ba3a939",
+      "name": "Marca como expirada",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        1152
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia pedido\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "bd3e6c05-4cbc-4cf4-ac05-71af6ead65ec",
+      "name": "Mostra opções de refazer teste",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        496,
+        1344
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF_ID_RELATORIO_DIARIO__",
+          "cachedResultName": "Meraki | Relatório diário de links por network"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "1a112072-df08-48a6-9986-310f1b7aee47",
+      "name": "Dispara relatório completo",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        1344
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia pedido\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "fcce77ea-dd8b-4871-81d9-79a9e32d85e7",
+      "name": "Responde relatório disparado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        496,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia pedido\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "c54d8a2f-29e9-446b-b0ac-0ed568804625",
+      "name": "Responde não encontrada",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        272,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.network_id }}/appliance/trafficShaping/uplinkSelection",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.corpo) }}",
+        "options": {}
+      },
+      "id": "ac7e537c-8ec8-4a61-9286-763b716f860c",
+      "name": "Aplica mudança no Meraki",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        272,
+        576
+      ],
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_WRITE_ID__",
+          "name": "Meraki API (escrita)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Avalia revalidação').first().json;\nconst r = $input.first().json || {};\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst pagina = (t, c) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.5\">__LOGO_IMG__<h3>' + t + '</h3>' + c + '</body></html>';\nconst erro = r.error ? JSON.stringify(r.error).slice(0, 500) : null;\nconst depois = { defaultUplink: r.defaultUplink, loadBalancingEnabled: r.loadBalancingEnabled, activeActiveAutoVpnEnabled: r.activeActiveAutoVpnEnabled };\nconst status = erro ? 'erro_aplicacao' : 'aplicado';\nconst resultado = erro ? 'ERRO: ' + erro : JSON.stringify(depois);\nconst html = erro\n  ? pagina('❌ Aprovada, mas o Meraki recusou a mudança', '<p>' + esc(erro) + '</p><p>Nada foi alterado.</p>')\n  : pagina('✅ Aprovada e aplicada no Meraki', '<p><b>' + esc(p.unidade) + ':</b> ' + esc(p.acao) + ' = ' + esc(p.valor) + '</p><p><b>Antes:</b> ' + esc(p.config_agora) + '<br><b>Depois:</b> ' + esc(resultado) + '</p><p><b>Revalidação:</b> ' + esc(p.revalidacao) + '</p><p>Para desfazer: ' + esc(p.como_desfazer) + '</p>');\nreturn [{ json: { solicitacao_id: p.solicitacao_id, status, resultado, revalidacao: p.revalidacao, html } }];"
+      },
+      "id": "4ddb590e-a302-4b8a-9b32-0474545e4a5f",
+      "name": "Monta resultado da aplicação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1616,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "={{ $json.status }}",
+            "resultado": "={{ $json.resultado }}",
+            "revalidacao": "={{ $json.revalidacao }}"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revalidacao",
+              "displayName": "revalidacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0190a237-e324-4c92-bf5c-98a34f9f8dc6",
+      "name": "Registra resultado da aplicação",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        496,
+        576
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Monta resultado da aplicação\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "ccad9b83-2a08-418d-b83d-f7975c3fc49d",
+      "name": "Responde resultado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "bloqueada_revalidacao",
+            "revalidacao": "={{ $json.revalidacao }}"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revalidacao",
+              "displayName": "revalidacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e5f313f7-a07b-4bc2-8030-b062275fc811",
+      "name": "Registra bloqueio",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1392,
+        768
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia revalidação\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a6c1aece-ef50-4905-ae95-d65b180eea0d",
+      "name": "Responde bloqueio",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1616,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "unidade",
+              "keyValue": "={{ $json.unidade }}"
+            },
+            {
+              "keyName": "acao",
+              "keyValue": "={{ $json.acao }}"
+            },
+            {
+              "keyName": "status",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "substituida",
+            "decidido_em": "={{ $now.toISO() }}",
+            "resultado": "=Substituída por {{ $json.novo.solicitacao_id }}"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6bfbdb8a-0f84-4375-9e08-b4b5f8af6e8e",
+      "name": "Encerra pendentes da mesma ação",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1392,
+        960
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "keyValue": "={{ $(\"Avalia revalidação\").first().json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "expirada",
+            "resultado": "=Revalidada como {{ $(\"Avalia revalidação\").first().json.novo.solicitacao_id }}",
+            "revalidacao": "={{ $(\"Avalia revalidação\").first().json.revalidacao }}"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revalidacao",
+              "displayName": "revalidacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0e33176b-3e23-4854-8229-1273006c3a03",
+      "name": "Marca original como revalidada",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1616,
+        960
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "solicitacao_id": "={{ $(\"Avalia revalidação\").first().json.novo.solicitacao_id }}",
+            "unidade": "={{ $(\"Avalia revalidação\").first().json.unidade }}",
+            "network_id": "={{ $(\"Avalia revalidação\").first().json.network_id }}",
+            "acao": "={{ $(\"Avalia revalidação\").first().json.acao }}",
+            "valor": "={{ $(\"Avalia revalidação\").first().json.valor }}",
+            "config_antes": "={{ $(\"Avalia revalidação\").first().json.config_agora }}",
+            "configuracao_atual": "={{ $(\"Avalia revalidação\").first().json.configuracao_atual }}",
+            "configuracao_proposta": "={{ $(\"Avalia revalidação\").first().json.configuracao_proposta }}",
+            "motivo": "={{ $(\"Avalia revalidação\").first().json.motivo }}",
+            "risco": "={{ $(\"Avalia revalidação\").first().json.risco }}",
+            "como_desfazer": "={{ $(\"Avalia revalidação\").first().json.como_desfazer }}",
+            "janela_sugerida": "Revalidada sob demanda",
+            "status": "pendente",
+            "expira_em": "={{ $(\"Avalia revalidação\").first().json.novo.expira_em }}",
+            "solicitacao_origem": "={{ $(\"Avalia revalidação\").first().json.solicitacao_id }}",
+            "revalidacao": "={{ $(\"Avalia revalidação\").first().json.revalidacao }}"
+          },
+          "schema": [
+            {
+              "id": "solicitacao_id",
+              "displayName": "solicitacao_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "network_id",
+              "displayName": "network_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acao",
+              "displayName": "acao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "valor",
+              "displayName": "valor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "config_antes",
+              "displayName": "config_antes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "configuracao_atual",
+              "displayName": "configuracao_atual",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "configuracao_proposta",
+              "displayName": "configuracao_proposta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "risco",
+              "displayName": "risco",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "como_desfazer",
+              "displayName": "como_desfazer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "janela_sugerida",
+              "displayName": "janela_sugerida",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "solicitacao_origem",
+              "displayName": "solicitacao_origem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revalidacao",
+              "displayName": "revalidacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expira_em",
+              "displayName": "expira_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fd4ffe9c-a298-443e-8492-5c2e77e5b4b5",
+      "name": "Cria solicitação revalidada",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1840,
+        960
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia revalidação\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "049122e3-8011-4ce4-98b7-10aff50be3cd",
+      "name": "Mostra números novos e Confirmar",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2064,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_ID__",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "={{ $json.status_final }}",
+            "revalidacao": "={{ $json.revalidacao }}"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revalidacao",
+              "displayName": "revalidacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "246f7f75-0cc4-48fe-93a6-adceb80b1a94",
+      "name": "Encerra pedido expirado",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1392,
+        1152
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia revalidação\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "6dcd314f-80e1-48ff-8d11-981ea5f0ddad",
+      "name": "Responde encerramento",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1616,
+        1152
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ✅ solicitar_mudanca_uplink (aprovação humana)\nChamado pelo agente. Registra o pedido na Data Table, envia e-mail ao aprovador com **Aprovar/Rejeitar**, mostra uma página de confirmação e, ao confirmar, **revalida** (config igual à registrada, WAN de destino ativa, perda até o hub principal < 2% em 30 min) antes de aplicar.\n\nAções suportadas: `load_balance`, `ativo_ativo`, `wan_principal`. Pedido vale 2h.",
+        "height": 420,
+        "width": 520,
+        "color": 4
+      },
+      "id": "b902b051-c911-5c57-9676-e66e8a78def2",
+      "name": "Leia-me: Solicitar mudança de uplink",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -712,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ Como configurar\nEste workflow vem com **marcadores** `__ASSIM__`.\n\n**Recomendado:** preencha `config.json` e rode\n`python scripts/configure.py render`\ne importe o arquivo gerado em `dist/`.\n\n**Manual:** troque cada marcador listado no README (seção *Marcadores*) e selecione as credenciais nos nós destacados.\n\n**Neste workflow:**\n- `__N8N_BASE_URL__` e `__APPROVAL_WEBHOOK_PATH__` (links do e-mail e páginas)\n- `__APPROVER_EMAIL__`, `__SENDER_EMAIL__`, `__SENDER_NAME__`, `__LOGO_IMG__`\n- Data Table `meraki_solicitacoes_mudanca` (`__DATA_TABLE_ID__`), schema em `docs/data-table.md`\n- Credenciais: **Meraki (leitura)**, **Meraki (escrita)** só no nó *Aplica mudança no Meraki*, **Gmail OAuth2**",
+        "height": 420,
+        "width": 520,
+        "color": 4
+      },
+      "id": "041f3c1a-610a-5849-bd52-ac0a3e9bf624",
+      "name": "Configurar: aprovação, e-mail e escrita",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -152,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚠️ Segurança\n- Este é o **único** workflow que altera o Meraki, e só depois do clique em *Confirmar*.\n- O ID da solicitação é aleatório: quem não recebeu o e-mail não consegue montar o link.\n- Use uma chave Meraki **só leitura** em todos os nós e uma chave de **escrita** apenas no nó de aplicação.\n- Veja `SECURITY.md` para endurecer ainda mais (token assinado, IP allowlist).",
+        "height": 420,
+        "width": 520,
+        "color": 4
+      },
+      "id": "17f6001a-e8d5-5a1e-a2d9-4ac7f7829187",
+      "name": "⚠️ Segurança",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        408,
+        -520
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Recebe solicitação do agente": {
+      "main": [
+        [
+          {
+            "node": "Lista redes da organização",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista redes da organização": {
+      "main": [
+        [
+          {
+            "node": "Valida pedido e acha network",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valida pedido e acha network": {
+      "main": [
+        [
+          {
+            "node": "Lê seleção de uplink atual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê seleção de uplink atual": {
+      "main": [
+        [
+          {
+            "node": "Monta solicitação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta solicitação": {
+      "main": [
+        [
+          {
+            "node": "Substitui pedidos pendentes iguais",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Substitui pedidos pendentes iguais": {
+      "main": [
+        [
+          {
+            "node": "Registra solicitação pendente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra solicitação pendente": {
+      "main": [
+        [
+          {
+            "node": "Monta e-mail de aprovação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta e-mail de aprovação": {
+      "main": [
+        [
+          {
+            "node": "Envia e-mail ao aprovador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envia e-mail ao aprovador": {
+      "main": [
+        [
+          {
+            "node": "Resposta ao agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recebe decisão do aprovador": {
+      "main": [
+        [
+          {
+            "node": "Busca solicitação (link)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca solicitação (link)": {
+      "main": [
+        [
+          {
+            "node": "Monta página de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta página de decisão": {
+      "main": [
+        [
+          {
+            "node": "Mostra página de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recebe confirmação": {
+      "main": [
+        [
+          {
+            "node": "Busca solicitação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca solicitação": {
+      "main": [
+        [
+          {
+            "node": "Avalia pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avalia pedido": {
+      "main": [
+        [
+          {
+            "node": "Roteia pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteia pedido": {
+      "main": [
+        [
+          {
+            "node": "Lê config agora",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registra rejeição",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marca como expirada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dispara relatório completo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responde não encontrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê config agora": {
+      "main": [
+        [
+          {
+            "node": "Lê status das WANs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê status das WANs": {
+      "main": [
+        [
+          {
+            "node": "Lê túneis últimos 30 min",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê túneis últimos 30 min": {
+      "main": [
+        [
+          {
+            "node": "Avalia revalidação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avalia revalidação": {
+      "main": [
+        [
+          {
+            "node": "Resultado da revalidação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado da revalidação": {
+      "main": [
+        [
+          {
+            "node": "Aplica mudança no Meraki",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registra bloqueio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Encerra pendentes da mesma ação",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Encerra pedido expirado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra rejeição": {
+      "main": [
+        [
+          {
+            "node": "Responde rejeição",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marca como expirada": {
+      "main": [
+        [
+          {
+            "node": "Mostra opções de refazer teste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispara relatório completo": {
+      "main": [
+        [
+          {
+            "node": "Responde relatório disparado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aplica mudança no Meraki": {
+      "main": [
+        [
+          {
+            "node": "Monta resultado da aplicação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta resultado da aplicação": {
+      "main": [
+        [
+          {
+            "node": "Registra resultado da aplicação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra resultado da aplicação": {
+      "main": [
+        [
+          {
+            "node": "Responde resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra bloqueio": {
+      "main": [
+        [
+          {
+            "node": "Responde bloqueio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Encerra pendentes da mesma ação": {
+      "main": [
+        [
+          {
+            "node": "Marca original como revalidada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marca original como revalidada": {
+      "main": [
+        [
+          {
+            "node": "Cria solicitação revalidada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cria solicitação revalidada": {
+      "main": [
+        [
+          {
+            "node": "Mostra números novos e Confirmar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Encerra pedido expirado": {
+      "main": [
+        [
+          {
+            "node": "Responde encerramento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [
+    {
+      "id": "496ee6d3-1f1e-4f50-8638-47c0e6fe2c6d",
+      "name": "Submeter para aprovação",
+      "nodeIds": [
+        "fea81211-7f53-476c-a8d0-cfce4ad707cf",
+        "bc75e483-3af9-49a9-94ee-990c12804b6d",
+        "41069c0d-f0df-4756-8de5-05a6bbd3659c",
+        "639de8f9-cf47-44c5-acc5-953fd36760b5",
+        "6795422b-60d5-4e4c-aecf-eebb75d6d0ed",
+        "2d11da4d-a269-4318-a4ec-86468727bf41",
+        "5972785d-8566-400f-a40c-a550eed64bef",
+        "8ef7286b-77a6-4f34-9f41-cd1ec63aaa69",
+        "e6b2296a-dacb-4c96-99d9-cb6412fd0320"
+      ],
+      "description": "Chamado pelo agente: valida, guarda a config atual, substitui pedido igual pendente e envia e-mail com validade de 2h. Nada é aplicado."
+    },
+    {
+      "id": "b6450e7c-2cab-4f0c-b715-7f27013b48ef",
+      "name": "Mostrar página de decisão",
+      "nodeIds": [
+        "1c3f4bfe-9ef7-4493-8c53-ff379bdbff16",
+        "96ea3486-c831-40ba-b570-7ffe7bc8d807",
+        "8f290700-11a0-4f0a-bfeb-5a79a0cdda99"
+      ],
+      "description": "Clique no e-mail abre uma página: confirmar, rejeitar ou, se vencido, refazer o teste da unidade ou de todas. Não altera nada."
+    },
+    {
+      "id": "857ea755-6a47-4a88-b935-eaad47cb8d22",
+      "name": "Decidir e aplicar mudança",
+      "nodeIds": [
+        "73c2342a-5de2-4a82-bb93-370e6e9716a7",
+        "7eea2461-8d49-45b0-b0a8-637696314fb9",
+        "aefc3f06-13d1-42a9-817c-8e9c3a1ad3f7",
+        "7b5b7582-4af4-4ce2-a285-abbc2d5f87ac",
+        "5f3b149d-f62b-447e-a5a3-daec621172d1",
+        "9799dd85-536a-426b-85af-0a151ba3a939",
+        "bd3e6c05-4cbc-4cf4-ac05-71af6ead65ec",
+        "1a112072-df08-48a6-9986-310f1b7aee47",
+        "fcce77ea-dd8b-4871-81d9-79a9e32d85e7",
+        "c54d8a2f-29e9-446b-b0ac-0ed568804625",
+        "5df09a14-0b82-4bf6-93e7-1f7597464b3c",
+        "7735f9d1-f681-42af-bdad-1d54643bf8c1",
+        "1d26a0ea-43b3-4bfd-bcb9-21e47690d5f6",
+        "c8557b9e-64b7-476f-a063-ad7346394ff7",
+        "590b8863-c90d-42b5-b41a-dd8b416e428f",
+        "ac7e537c-8ec8-4a61-9286-763b716f860c",
+        "4ddb590e-a302-4b8a-9b32-0474545e4a5f",
+        "0190a237-e324-4c92-bf5c-98a34f9f8dc6",
+        "ccad9b83-2a08-418d-b83d-f7975c3fc49d",
+        "e5f313f7-a07b-4bc2-8030-b062275fc811",
+        "a6c1aece-ef50-4905-ae95-d65b180eea0d",
+        "6bfbdb8a-0f84-4375-9e08-b4b5f8af6e8e",
+        "0e33176b-3e23-4854-8229-1273006c3a03",
+        "fd4ffe9c-a298-443e-8492-5c2e77e5b4b5",
+        "049122e3-8011-4ce4-98b7-10aff50be3cd",
+        "246f7f75-0cc4-48fe-93a6-adceb80b1a94",
+        "6dcd314f-80e1-48ff-8d11-981ea5f0ddad"
+      ],
+      "description": "Após o botão: rejeita, trata vencidos, mede a unidade agora (config, WANs, túnel ao __PRIMARY_HUB_LABEL__) e só então aplica ou bloqueia."
+    }
+  ],
+  "tags": []
+}

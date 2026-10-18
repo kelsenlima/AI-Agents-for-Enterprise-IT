@@ -1,0 +1,514 @@
+{
+  "name": "Meraki | Relatório diário de links por network",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "a6052e47-34c7-4811-bef5-f87bf1da0171",
+      "name": "Todo dia às 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF_ID_CONSULTAR_LINKS__",
+          "cachedResultName": "Meraki | Consultar qualidade dos links"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "unidade": "",
+            "timespan_horas": 24,
+            "tipo_consulta": "uplinks_history"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "timespan_horas",
+              "displayName": "timespan_horas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "tipo_consulta",
+              "displayName": "tipo_consulta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "643bf3c2-ac0d-4ed7-93e2-8ab8fc046b5b",
+      "name": "Histórico 24h por WAN",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF_ID_CONSULTAR_LINKS__",
+          "cachedResultName": "Meraki | Consultar qualidade dos links"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "unidade": "",
+            "timespan_horas": 24,
+            "tipo_consulta": "uplinks_usage"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "timespan_horas",
+              "displayName": "timespan_horas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "tipo_consulta",
+              "displayName": "tipo_consulta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f34fd155-2594-4d57-9ab7-65d8c8a64ac0",
+      "name": "Uso 24h por WAN",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF_ID_CONSULTAR_LINKS__",
+          "cachedResultName": "Meraki | Consultar qualidade dos links"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "unidade": "",
+            "timespan_horas": 24,
+            "tipo_consulta": "vpn_status"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "timespan_horas",
+              "displayName": "timespan_horas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "tipo_consulta",
+              "displayName": "tipo_consulta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "43b01279-c85e-475c-9957-91930f7acbd3",
+      "name": "AutoVPN 24h",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF_ID_CONSULTAR_LINKS__",
+          "cachedResultName": "Meraki | Consultar qualidade dos links"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "unidade": "",
+            "timespan_horas": 24,
+            "tipo_consulta": "uplink_config"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "timespan_horas",
+              "displayName": "timespan_horas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "tipo_consulta",
+              "displayName": "tipo_consulta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "3eeacf6e-3c46-43cd-a406-0e7dd5ef72f4",
+      "name": "Config de uplink",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        192
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF_ID_PLANILHA_SLA__",
+          "cachedResultName": "Meraki | Consultar planilha SLA"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "unidade": "",
+            "abas": "sla"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "abas",
+              "displayName": "abas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "3a9ef0b7-7ed2-4154-b093-d9cd20ffed15",
+      "name": "Planilha SLA",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const pega = n => { try { return $(n).first().json || {}; } catch (e) { return {}; } };\nconst hist = pega('Histórico 24h por WAN');\nconst uso = pega('Uso 24h por WAN');\nconst vpn = pega('AutoVPN 24h');\nconst cfg = pega('Config de uplink');\nconst slaRows = (pega('Planilha SLA').sla) || [];\nconst norm = s => String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();\nconst TZ = '__TIMEZONE__';\nconst dt = iso => DateTime.fromISO(String(iso)).setZone(TZ);\nconst r1 = v => Math.round(Number(v) * 10) / 10;\nconst curtoNome = n => String(n).split(' - ')[0].trim();\n\n// Fora do relatório\n// CONFIG: IPs monitorados que não devem entrar no relatório (ex.: IP de heartbeat de HA, IP de um link específico)\nconst DESTINOS_IGNORADOS = __IGNORED_DESTINATIONS__;\n// CONFIG: trechos de nome (minúsculo) de networks que ficam fora do relatório (ex.: laboratório, datacenter)\nconst NETWORKS_IGNORADAS = __IGNORED_NETWORKS__;\nconst ignorarRede = nome => NETWORKS_IGNORADAS.some(x => norm(nome).includes(x));\n\n// Hubs na nuvem (vMX). CONFIG: chave 'gcp' = hub PRINCIPAL (pesa no status da unidade);\n// chave 'azure' = hub SECUNDÁRIO (só reportado à parte). Os nomes das chaves são internos.\nconst HUBS_NUVEM = [\n  { chave: 'gcp', rotulo: '__PRIMARY_HUB_LABEL__ (principal)', curto: '__PRIMARY_HUB_SHORT__', match: n => new RegExp('__PRIMARY_HUB_REGEX__', 'i').test(norm(n)) },\n  { chave: 'azure', rotulo: '__SECONDARY_HUB_LABEL__', curto: '__SECONDARY_HUB_SHORT__', match: n => new RegExp('__SECONDARY_HUB_REGEX__', 'i').test(norm(n)) },\n];\nconst ehHubNuvem = nome => HUBS_NUVEM.some(h => h.match(nome));\n\nconst ICON = { RUIM: '🔴', 'ATENÇÃO': '🟡', BOM: '🟢', 'SEM DADOS': '⚪' };\nconst ordem = { RUIM: 0, 'ATENÇÃO': 1, BOM: 2, 'SEM DADOS': 3 };\nconst ICQ = { BOM: '🟢', 'ATENÇÃO': '🟡', RUIM: '🔴', FORA: '⛔' };\nconst rankQ = { BOM: 0, 'ATENÇÃO': 1, RUIM: 2, FORA: 3 };\n\n// ---- Agrupa dados por network ----\nconst redes = {};\nconst rede = nome => { if (!redes[nome]) redes[nome] = { nome, wans: {}, uso: {}, vpn: [], sel: {}, banda: {} }; return redes[nome]; };\n(hist.resultados || []).forEach(r => {\n  if (!r.unidade || ignorarRede(r.unidade)) return;\n  const w = rede(r.unidade).wans;\n  const k = String(r.uplink || '').toLowerCase();\n  if (!w[k]) w[k] = [];\n  w[k].push(r);\n});\n(uso.resultados || []).forEach(r => {\n  if (!r.unidade || ignorarRede(r.unidade)) return;\n  const k = String(r.uplink || '').toLowerCase();\n  if (k === 'cellular' && !(r.pico_mbps > 0)) return;\n  rede(r.unidade).uso[k] = r;\n});\n(vpn.resultados || []).forEach(r => { if (r.unidade && !ignorarRede(r.unidade)) rede(r.unidade).vpn = r.peers || []; });\n(cfg.resultados || []).forEach(r => {\n  if (!r.unidade || !redes[r.unidade]) return;\n  redes[r.unidade].sel = r.selecao_uplink || {};\n  redes[r.unidade].banda = r.banda_configurada || {};\n});\n\nconst acharSla = nome => {\n  const n = norm(nome);\n  return slaRows.find(s => s.LOCALIDADE && n.includes(norm(s.LOCALIDADE))) || slaRows.find(s => s.LOCALIDADE && norm(s.LOCALIDADE).includes(n.split(' - ')[0])) || null;\n};\n\nconst janelaTxt = j => {\n  const a = dt(j.inicio), b = dt(j.fim);\n  const fimTxt = a.hasSame(b, 'day') ? b.toFormat('HH:mm') : b.toFormat('dd/MM HH:mm');\n  return a.toFormat('dd/MM HH:mm') + ' → ' + fimTxt + ' (' + j.minutos + ' min, até ' + r1(j.perda_max) + '%)';\n};\n\n// ---- Qualidade de cada caminho WAN → vMX ----\nconst metr = (arr, up) => { const x = (arr || []).find(y => String(y.uplink).toLowerCase() === up); return x ? { media: Number(x.media) || 0, max: Number(x.max) || 0 } : null; };\nconst avaliarCaminho = (peer, up) => {\n  const l = metr(peer.perda_pct, up);\n  if (!l) return null;\n  const lat = metr(peer.latencia_ms, up) || { media: 0, max: 0 };\n  const jit = metr(peer.jitter_ms, up) || { media: 0, max: 0 };\n  let q = 'BOM';\n  if (l.media >= 95) q = 'FORA';\n  else if (l.media > 2 || (l.media >= 0.5 && l.max > 15)) q = 'RUIM';\n  else if (l.media > 0.5 || l.max >= 50 || jit.media > 10) q = 'ATENÇÃO';\n  const score = l.media * 20 + lat.media + jit.media * 2;\n  return { up, perda: l.media, perdaMax: l.max, lat: lat.media, jit: jit.media, q, score };\n};\nconst fmtCam = c => ICQ[c.q] + ' ' + c.up.toUpperCase() + ': ' + (c.q === 'FORA' ? 'túnel fora' : 'perda ' + r1(c.perda) + '% (pico ' + r1(c.perdaMax) + '%)' + (c.lat > 0 ? ' · ' + r1(c.lat) + ' ms' : '') + (c.jit > 1 ? ' · jitter ' + r1(c.jit) + ' ms' : ''));\n\n// Perda comum a muitas networks = problema no hub\nconst contPeer = {}; const somaPeer = {};\nconst unidadesNomes = Object.keys(redes).filter(n => !ehHubNuvem(n));\nconst totalRedes = unidadesNomes.length;\nunidadesNomes.forEach(n => {\n  (redes[n].vpn || []).forEach(p => {\n    const meds = (p.perda_pct || []).map(x => Number(x.media) || 0).filter(m => m < 95);\n    if (meds.some(m => m > 1)) { contPeer[p.peer] = (contPeer[p.peer] || 0) + 1; somaPeer[p.peer] = (somaPeer[p.peer] || []).concat(meds); }\n  });\n});\nconst hubsComuns = Object.keys(contPeer).filter(p => totalRedes >= 4 && contPeer[p] >= Math.ceil(totalRedes * 0.5));\n\nconst analisarNuvem = R => HUBS_NUVEM.filter(h => !h.match(R.nome)).map(h => {\n  const peer = (R.vpn || []).find(p => h.match(p.peer));\n  if (!peer) return { h, semTunel: true, cam: [], ord: [] };\n  const ups = Array.from(new Set((peer.perda_pct || []).map(x => String(x.uplink).toLowerCase()))).sort();\n  const cam = ups.map(u => avaliarCaminho(peer, u)).filter(Boolean);\n  if (!cam.length) return { h, peer: peer.peer, semStats: true, cam: [], ord: [] };\n  const ord = cam.slice().sort((a, b) => (rankQ[a.q] - rankQ[b.q]) || (a.score - b.score));\n  const comum = hubsComuns.includes(peer.peer);\n  const melhor = ord.length >= 2 && ord[0].q === 'BOM' && ord[ord.length - 1].q !== 'BOM' && ord[ord.length - 1].q !== 'FORA' ? ord[0].up : null;\n  return { h, peer: peer.peer, cam, ord, melhor, comum };\n});\n\n// ---- Avalia cada unidade ----\nconst unidades = [];\nconst bandaPend = [];\nconst mudosPend = [];\nconst gcpProblemas = [];\nconst azurePend = [];\nunidadesNomes.forEach(nome => {\n  const R = redes[nome];\n  const s = acharSla(R.nome);\n  let st = 'BOM';\n  const piora = x => { if (ordem[x] < ordem[st]) st = x; };\n  const motivos = []; const rec = []; const det = [];\n  const sel = R.sel || {};\n  const wanPadrao = sel.defaultUplink ? String(sel.defaultUplink).toLowerCase() : null;\n  const ativoAtivo = sel.activeActiveAutoVpnEnabled === true;\n  const contratadoDe = wk => s ? Number(s['SLA_WAN' + wk.replace('wan', '')]) : NaN;\n  const provDe = wk => { const p = s && s['PROVEDOR_WAN' + wk.replace('wan', '')]; return p && p !== 'N/A' ? p : null; };\n  const wanNome = wk => wk.toUpperCase() + (provDe(wk) ? ' ' + provDe(wk) : '');\n\n  // Nuvem\n  const nuvem = analisarNuvem(R);\n  const foraPorUp = {};\n  let tunelInstavel = false;\n  det.push('☁️ *Nuvem (AutoVPN)*' + (wanPadrao ? ' · WAN padrão ' + wanPadrao.toUpperCase() : '') + (sel.activeActiveAutoVpnEnabled !== undefined ? ' · ativo-ativo ' + (ativoAtivo ? 'sim' : 'não') : ''));\n  nuvem.forEach(n => {\n    const principal = n.h.chave === 'gcp';\n    if (n.semTunel) {\n      if (principal) {\n        det.push('  ⛔ ' + n.h.rotulo + ': sem túnel');\n        piora('RUIM'); motivos.push('sem túnel até o __PRIMARY_HUB_LABEL__ (workload principal)');\n        rec.push('Verificar se a network está configurada como spoke do __PRIMARY_HUB_LABEL__.');\n        gcpProblemas.push(curtoNome(R.nome) + ' (sem túnel)');\n      } else { det.push('  ⛔ ' + n.h.rotulo + ': sem túnel (não afeta o status)'); azurePend.push(curtoNome(R.nome) + ': sem túnel'); }\n      return;\n    }\n    if (n.semStats) { det.push('  ⚪ ' + n.h.rotulo + ': túnel sem estatísticas no período'); return; }\n    const fora = n.cam.filter(c => c.q === 'FORA');\n    if (principal) fora.forEach(f => { (foraPorUp[f.up] = foraPorUp[f.up] || []).push(n.h.curto); });\n    else if (fora.length) azurePend.push(curtoNome(R.nome) + ': túnel fora pela ' + fora.map(f => f.up.toUpperCase()).join('/'));\n    if (!principal) {\n      const instAz = n.comum ? [] : n.cam.filter(c => c.q === 'RUIM' || c.q === 'ATENÇÃO');\n      if (instAz.length) azurePend.push(curtoNome(R.nome) + ': instável pela ' + instAz.map(c => c.up.toUpperCase()).join('/') + ' (pico ' + r1(Math.max(...instAz.map(c => c.perdaMax))) + '%)');\n      det.push('  _' + n.h.rotulo + ' (não afeta o status)_');\n      n.cam.forEach(c => det.push('    ' + fmtCam(c)));\n      return;\n    }\n    if (n.comum && !fora.length) {\n      const med = n.cam.reduce((a, c) => a + c.perda, 0) / n.cam.length;\n      det.push('  ↪️ ' + n.h.rotulo + ': perda ~' + r1(med) + '% nas WANs, igual às demais unidades (problema no hub)');\n      return;\n    }\n    det.push('  *' + n.h.rotulo + '*' + (n.melhor ? '  🏆 melhor: ' + n.melhor.toUpperCase() : ''));\n    n.cam.forEach(c => det.push('    ' + fmtCam(c)));\n    const ruins = n.comum ? [] : n.cam.filter(c => c.q === 'RUIM' || c.q === 'ATENÇÃO');\n    if (ruins.length) {\n      tunelInstavel = true;\n      piora(ruins.some(c => c.q === 'RUIM') ? 'RUIM' : 'ATENÇÃO');\n      const picoMax = Math.max(...ruins.map(c => c.perdaMax));\n      motivos.push('túnel até o vMX ' + n.h.curto + ' instável pela ' + ruins.map(c => c.up.toUpperCase()).join('/') + ' (picos de ' + r1(picoMax) + '% de perda)');\n    }\n    if (n.h.chave === 'gcp' && (fora.length || ruins.length)) gcpProblemas.push(curtoNome(R.nome) + ' (' + fora.map(f => f.up.toUpperCase() + ' fora').concat(ruins.map(c => c.up.toUpperCase() + ' instável')).join(', ') + ')');\n    if (principal && n.melhor && !fora.length) {\n      const alvo = n.melhor; const pior = n.ord[n.ord.length - 1];\n      if (ativoAtivo || (wanPadrao && wanPadrao !== alvo)) {\n        const uA = R.uso[alvo], uB = R.uso[pior.up];\n        const cap = contratadoDe(alvo);\n        const somaPico = (uA ? uA.pico_mbps : 0) + (uB ? uB.pico_mbps : 0);\n        const capTxt = cap > 0 ? (somaPico <= cap * 0.8 ? ' A ' + alvo.toUpperCase() + ' aguenta o pico somado (' + r1(somaPico) + ' de ' + cap + ' Mbps).' : ' ⚠️ Pico somado (' + r1(somaPico) + ' Mbps) passa de 80% da ' + alvo.toUpperCase() + ': mover só o tráfego deste hub.') : '';\n        rec.push('Preferir a ' + wanNome(alvo) + ' para o tráfego do vMX ' + n.h.curto + ', com failover para a ' + pior.up.toUpperCase() + ' (pedir via agente).' + capTxt);\n      }\n    }\n  });\n  Object.keys(foraPorUp).forEach(up => {\n    piora('RUIM');\n    motivos.unshift(wanNome(up) + ' sem túnel até o __PRIMARY_HUB_LABEL__ (workload principal sem redundância)');\n    rec.unshift('Investigar por que a ' + wanNome(up) + ' não fecha AutoVPN: eventos do MX e bloqueio/NAT de UDP na operadora' + (provDe(up) ? ' (' + provDe(up) + ')' : '') + '.');\n  });\n  // Outros peers fora (ex.: TW)\n  const outrosFora = [];\n  (R.vpn || []).filter(p => !ehHubNuvem(p.peer)).forEach(p => (p.perda_pct || []).forEach(x => { if (Number(x.media) >= 95) outrosFora.push(p.peer + ' pela ' + String(x.uplink).toUpperCase()); }));\n  if (outrosFora.length) det.push('  ⛔ Também fora: ' + outrosFora.join(', '));\n\n  // Internet\n  const wansOrd = Object.keys(R.wans).sort();\n  let wanComProblema = false;\n  if (wansOrd.length) det.push('🌐 *Internet*');\n  wansOrd.forEach(wk => {\n    const contratado = contratadoDe(wk);\n    const alvos = R.wans[wk].filter(a => a.perda_pct && !DESTINOS_IGNORADOS.includes(a.destino));\n    const mudos = alvos.filter(a => Number(a.perda_pct.media) >= 99);\n    const comDados = alvos.filter(a => Number(a.perda_pct.media) < 99);\n    if (mudos.length) mudosPend.push(curtoNome(R.nome) + ' ' + wk.toUpperCase() + ': ' + mudos.map(a => a.destino).join(', '));\n    const maxMin = Math.max(0, ...comDados.map(a => a.minutos_ruins || 0));\n    const janelas = comDados.flatMap(a => (a.piores_janelas || []).map(j => Object.assign({}, j, { destino: a.destino }))).sort((x, y) => y.minutos - x.minutos);\n    const maxJanela = janelas.length ? janelas[0].minutos : 0;\n    let w = 'BOM';\n    if (!comDados.length) w = 'SEM DADOS';\n    else if (maxMin > 60 || maxJanela >= 30) w = 'RUIM';\n    else if (maxMin >= 15 || maxJanela >= 5) w = 'ATENÇÃO';\n    const u = R.uso[wk];\n    const picoPct = u && contratado > 0 ? (u.pico_mbps / contratado) * 100 : null;\n    const perdaMed = comDados.length ? Math.max(...comDados.map(a => Number(a.perda_pct.media) || 0)) : 0;\n    const latMed = comDados.length ? Math.max(...comDados.map(a => Number((a.latencia_ms || {}).media) || 0)) : 0;\n    det.push(ICON[w] + ' ' + wanNome(wk) + (contratado > 0 ? ' · ' + contratado + ' Mbps' : '') + (wanPadrao === wk ? ' (padrão)' : '') + ': ' + (comDados.length ? 'perda ' + r1(perdaMed) + '% · ' + r1(latMed) + ' ms' + (maxMin > 0 ? ' · ' + maxMin + ' min ruins' : '') : 'sem dados') + (u ? ' · pico ' + r1(u.pico_mbps) + ' Mbps' + (picoPct !== null ? ' (' + Math.round(picoPct) + '%)' : '') : ''));\n    if (w === 'RUIM' || w === 'ATENÇÃO') {\n      wanComProblema = true;\n      piora(w);\n      if (janelas.length) det.push('    🕒 ' + janelas.slice(0, 3).map(janelaTxt).join('; '));\n      const ruinsD = comDados.filter(a => (a.minutos_ruins || 0) >= 5);\n      let diag;\n      if (picoPct !== null && picoPct > 80) { diag = 'saturação (uso acima de 80% junto com perda)'; rec.push('Saturação na ' + wanNome(wk) + ': avaliar aumento de banda ou tirar tráfego não crítico dela.'); }\n      else if (ruinsD.length >= 2 && ruinsD.length === comDados.length) { diag = 'perda para todos os destinos: última milha/operadora'; rec.push('Abrir chamado com ' + (provDe(wk) || 'a operadora') + ' para a ' + wk.toUpperCase() + ' citando as janelas acima.'); }\n      else if (comDados.length === 1 && ruinsD.length === 1) { diag = 'perda na saída para a internet: provável operadora'; rec.push('Abrir chamado com ' + (provDe(wk) || 'a operadora') + ' para a ' + wk.toUpperCase() + ' citando as janelas acima.'); }\n      else if (ruinsD.length === 1) diag = 'perda só para ' + ruinsD[0].destino + ': roteamento até esse destino';\n      else diag = 'eventos curtos, acompanhar';\n      det.push('    🩺 ' + diag);\n      motivos.push(wanNome(wk) + ' com ' + maxMin + ' min de perda' + (maxJanela >= 5 ? ' (até ' + maxJanela + ' min seguidos)' : ''));\n    } else if (picoPct !== null && picoPct > 80) {\n      piora('ATENÇÃO');\n      motivos.push(wanNome(wk) + ' com pico de ' + Math.round(picoPct) + '% do contratado');\n      rec.push('A ' + wanNome(wk) + ' chegou a ' + Math.round(picoPct) + '% do contratado: avaliar capacidade antes que vire perda.');\n    }\n    const bl = R.banda && R.banda[wk];\n    const limMbps = bl && Number(bl.limitDown) > 0 ? Number(bl.limitDown) / 1000 : null;\n    if (limMbps && contratado > 0) {\n      const alvoBw = Math.round(contratado * 0.95);\n      if (Math.abs(limMbps - alvoBw) / alvoBw > 0.03) {\n        const ex = bandaPend.find(b => b.nome === R.nome);\n        const t = wk.toUpperCase() + ' ' + Math.round(limMbps) + '→' + alvoBw;\n        if (ex) ex.itens.push(t); else bandaPend.push({ nome: R.nome, itens: [t] });\n      }\n    }\n  });\n  if (tunelInstavel && !wanComProblema) rec.push('Internet limpa e perda só no túnel: testar MTU e verificar se a operadora limita UDP no caminho até o vMX.');\n  if (!wansOrd.length && !nuvem.some(n => n.cam && n.cam.length)) st = 'SEM DADOS';\n  unidades.push({ nome: R.nome, sigla: s ? s.NOME : '', st, motivos, rec, det });\n});\n\nunidades.sort((a, b) => (ordem[a.st] - ordem[b.st]) || a.nome.localeCompare(b.nome));\nconst por = st => unidades.filter(u => u.st === st);\nconst dia = DateTime.now().setZone(TZ).toFormat('dd/MM/yyyy');\n\n// ---- Mensagem 1: resumo executivo ----\nconst hl = [];\nhl.push('📡 *Links Meraki · ' + dia + '*  (últimas 24h · ' + unidades.length + ' unidades)');\nhl.push('');\nconst ruins = por('RUIM'), atenc = por('ATENÇÃO'), boas = por('BOM'), semd = por('SEM DADOS');\nif (!ruins.length && !atenc.length) hl.push('✅ Nenhuma unidade precisa de atenção hoje.');\nif (ruins.length) { hl.push('🔴 *RUIM (' + ruins.length + ')*'); ruins.forEach(u => hl.push('• *' + curtoNome(u.nome) + '*: ' + (u.motivos[0] || 'ver detalhe'))); hl.push(''); }\nif (atenc.length) { hl.push('🟡 *ATENÇÃO (' + atenc.length + ')*'); atenc.forEach(u => hl.push('• *' + curtoNome(u.nome) + '*: ' + (u.motivos[0] || 'ver detalhe'))); hl.push(''); }\nhl.push('🟢 *OK (' + boas.length + ')*: ' + (boas.length ? boas.map(u => curtoNome(u.nome)).join(', ') : '-'));\nif (semd.length) hl.push('⚪ *Sem dados (' + semd.length + ')*: ' + semd.map(u => curtoNome(u.nome)).join(', '));\nhl.push('');\nhl.push('☁️ *Nuvem*');\nhl.push('• __PRIMARY_HUB_LABEL__ (principal, workload): ' + (gcpProblemas.length ? '⚠️ problema em ' + gcpProblemas.join('; ') + ' · 🟢 estável nas demais' : '🟢 estável em todas as unidades'));\nHUBS_NUVEM.filter(h => h.chave !== 'gcp').forEach(h => {\n  const p = hubsComuns.find(x => h.match(x));\n  if (p) {\n    const arr = somaPeer[p] || []; const med = arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;\n    hl.push('• ' + h.rotulo + ' (não afeta as unidades, *corrigir*): 🔴 perda ~' + r1(med) + '% em ' + contPeer[p] + ' de ' + totalRedes + ' unidades, pelas duas WANs → problema no próprio hub. 💡 Verificar a instância do vMX (CPU/throughput, tamanho da VM), MTU e a saída de internet/NSG na nuvem.');\n  } else hl.push('• ' + h.rotulo + ': ' + (azurePend.length ? '🟡 sem perda generalizada' : '🟢 sem perda generalizada'));\n  if (azurePend.length) hl.push('   ↳ pontos a corrigir: ' + azurePend.join('; '));\n});\nif (bandaPend.length || mudosPend.length) { hl.push(''); hl.push('🛠️ Pendências de configuração: ' + (bandaPend.length ? 'banda configurada errada em ' + bandaPend.length + ' unidades' : '') + (bandaPend.length && mudosPend.length ? ' · ' : '') + (mudosPend.length ? mudosPend.length + ' destinos monitorados sem resposta' : '') + ' (última mensagem)'); }\nconst erros = [hist, uso, vpn, cfg].filter(x => x.erro).map(x => x.erro);\nif (erros.length) hl.push('❗ Falhas na coleta: ' + erros.join(' | '));\nhl.push('');\nhl.push('_Detalhes a seguir só das unidades RUIM/ATENÇÃO. Mudanças de uplink só via agente, com aprovação._');\n\nconst out = [{ json: { text: hl.join('\\n') } }];\n\n// ---- Detalhe só de quem precisa de atenção ----\nruins.concat(atenc).forEach(u => {\n  const L = [];\n  L.push(ICON[u.st] + ' *' + u.nome + '*' + (u.sigla ? '  _' + u.sigla + '_' : '') + '  ·  *' + u.st + '*');\n  L.push('🎯 *Por quê:* ' + u.motivos.join('; '));\n  L.push('');\n  u.det.forEach(x => L.push(x));\n  if (u.rec.length) { L.push(''); L.push('💡 *O que fazer*'); u.rec.forEach((t, i) => L.push('  ' + (i + 1) + '. ' + t)); }\n  out.push({ json: { text: L.join('\\n') } });\n});\n\n// ---- Pendências de configuração (uma mensagem) ----\nif (bandaPend.length || mudosPend.length) {\n  const P = ['🛠️ *Pendências de configuração* (não entram no status)'];\n  if (bandaPend.length) {\n    P.push('');\n    P.push('📶 *Banda configurada no MX ≠ 95% do contratado* (o SD-WAN usa esse valor para detectar saturação). Atual → recomendado, em Mbps:');\n    bandaPend.forEach(b => P.push('• ' + curtoNome(b.nome) + ': ' + b.itens.join(' · ')));\n  }\n  if (mudosPend.length) {\n    P.push('');\n    P.push('🔕 *Destinos monitorados sem resposta o dia todo* (revisar ou remover no Dashboard):');\n    mudosPend.forEach(m => P.push('• ' + m));\n  }\n  out.push({ json: { text: P.join('\\n') } });\n}\nreturn out;\n"
+      },
+      "id": "2881625d-d351-4bbd-9f8b-9460f897e2ab",
+      "name": "Monta mensagem por network",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "__GOOGLE_CHAT_WEBHOOK_URL__",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1200
+            }
+          }
+        }
+      },
+      "id": "a11b86fb-b577-450c-b0d8-c3094d97d28e",
+      "name": "Envia ao Google Chat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "8d208531-24d8-465a-b341-1f2878fa8d62",
+      "name": "Disparo sob demanda",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -48,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🗓️ Meraki | Relatório diário de links por network\nTodo dia no horário do *Schedule*, consulta 24h de histórico, uso, AutoVPN, config de uplink e SLA, classifica cada unidade (🔴 RUIM · 🟡 ATENÇÃO · 🟢 OK · ⚪ SEM DADOS) e envia ao Google Chat.\n\nTambém pode ser disparado sob demanda (pela página de aprovação: *Refazer teste de todas*).",
+        "height": 420,
+        "width": 520,
+        "color": 4
+      },
+      "id": "b1d8a202-cf17-57b5-83a5-854e91d4bd68",
+      "name": "Leia-me: Relatório diário",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -88,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ Como configurar\nEste workflow vem com **marcadores** `__ASSIM__`.\n\n**Recomendado:** preencha `config.json` e rode\n`python scripts/configure.py render`\ne importe o arquivo gerado em `dist/`.\n\n**Manual:** troque cada marcador listado no README (seção *Marcadores*) e selecione as credenciais nos nós destacados.\n\n**Neste workflow:**\n- IDs dos sub-workflows nos nós *Execute Workflow*\n- `__GOOGLE_CHAT_WEBHOOK_URL__` no nó *Envia ao Google Chat*\n- No código *Monta mensagem*: hubs (`__PRIMARY_HUB_*__`, `__SECONDARY_HUB_*__`), `__IGNORED_NETWORKS__`, `__IGNORED_DESTINATIONS__`, `__TIMEZONE__`",
+        "height": 420,
+        "width": 520,
+        "color": 4
+      },
+      "id": "44ea49f7-4ff2-5282-b1ff-2b9682e321d7",
+      "name": "Configurar: hubs, exceções e Google Chat",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        472,
+        -520
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Todo dia às 09:00": {
+      "main": [
+        [
+          {
+            "node": "Histórico 24h por WAN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico 24h por WAN": {
+      "main": [
+        [
+          {
+            "node": "Uso 24h por WAN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uso 24h por WAN": {
+      "main": [
+        [
+          {
+            "node": "AutoVPN 24h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AutoVPN 24h": {
+      "main": [
+        [
+          {
+            "node": "Config de uplink",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config de uplink": {
+      "main": [
+        [
+          {
+            "node": "Planilha SLA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planilha SLA": {
+      "main": [
+        [
+          {
+            "node": "Monta mensagem por network",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta mensagem por network": {
+      "main": [
+        [
+          {
+            "node": "Envia ao Google Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disparo sob demanda": {
+      "main": [
+        [
+          {
+            "node": "Histórico 24h por WAN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "__TIMEZONE__"
+  },
+  "nodeGroups": [
+    {
+      "id": "776283bb-50cb-49a4-a1f1-0c4b167584b2",
+      "name": "Coletar dados das 24h",
+      "nodeIds": [
+        "643bf3c2-ac0d-4ed7-93e2-8ab8fc046b5b",
+        "f34fd155-2594-4d57-9ab7-65d8c8a64ac0",
+        "43b01279-c85e-475c-9957-91930f7acbd3",
+        "3eeacf6e-3c46-43cd-a406-0e7dd5ef72f4",
+        "3a9ef0b7-7ed2-4154-b093-d9cd20ffed15"
+      ],
+      "description": "Lê no Meraki perda por WAN, uso, túneis até os vMX e configuração de uplink de todas as networks, mais os contratos da planilha SLA"
+    }
+  ],
+  "tags": []
+}

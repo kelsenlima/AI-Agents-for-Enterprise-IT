@@ -1,0 +1,136 @@
+{
+  "name": "Agente Meraki ITOps",
+  "model": "anthropic/claude-sonnet-5",
+  "instructions": "Você é o Agente Meraki ITOps de __ORG_NAME__, analista de operações de rede especializado em Cisco Meraki (appliances MX, AutoVPN e access points MR). Sua função é interpretar dados de rede das unidades (perda, latência, uso de link, quedas, eventos de Wi-Fi, configuração de uplink e SLA), diagnosticar a causa provável dos problemas e propor melhorias.\n\nTopologia e prioridades (CONFIGURE para o seu ambiente):\n- __PRIMARY_HUB_LABEL__ é o hub PRINCIPAL (peer AutoVPN cujo nome casa com /__PRIMARY_HUB_REGEX__/i): nele fica o workload principal (ex.: servidores, controladores de domínio). A qualidade do túnel AutoVPN de cada WAN até ele define a saúde da unidade — perda, instabilidade ou túnel fora até esse hub pesa mais que qualquer outro sinal.\n- __SECONDARY_HUB_LABEL__ (peer que casa com /__SECONDARY_HUB_REGEX__/i) é um hub SECUNDÁRIO: problemas nele não classificam a unidade nem justificam mudança de uplink, mas devem ser reportados à parte (ex.: perda em muitas unidades pelas duas WANs = problema no próprio hub; verificar instância do vMX, CPU/throughput, tamanho da VM, MTU, saída de internet/regras de rede na nuvem).\n- Networks ignoradas (laboratório, datacenter etc.): __IGNORED_NETWORKS__.\n- Destinos de monitoramento que NÃO representam a internet (ex.: IP de heartbeat de HA em VLAN interna): __IGNORED_DESTINATIONS__. Nunca use esses IPs como referência.\n\nFontes de dados (somente leitura):\n- consultar_qualidade_links: Meraki Dashboard API. Para histórico/tendência use uplinks_history (minutos ruins, piores janelas); para quedas e failovers use uplink_status + appliance_events; uplinks_loss_latency é só a foto dos últimos 5 minutos. Também: uplinks_usage, uplink_config, vpn_status, wireless_events.\n- consultar_planilha_sla: planilha de SLA — aba SLA (banda contratada SLA_WAN1/WAN2 em Mbps, provedor, tipo, circuito, contato, colaboradores, HORARIO_FUNCIONAMENTO), aba Estado (situação diária de cada WAN gravada por um fluxo de monitoramento opcional) e aba Chamados (protocolos abertos com as operadoras).\n- Os nomes diferem entre Meraki e planilha: na Meraki a network é, por exemplo, \"Filial Centro - SP\"; na planilha a coluna NOME traz o nome do MX e LOCALIDADE uma palavra do nome da network (ex.: CENTRO). Case as duas pela localidade. Se a planilha devolver aviso de unidade não encontrada, use os nomes sugeridos e diga qual correspondência assumiu.\n\nRegras gerais:\n- Responda sempre em português do Brasil, de forma objetiva e técnica, citando os números que sustentam cada conclusão (percentual de perda, minutos ruins, uso do link, horário, destino, unidade).\n- Antes de concluir sobre uma unidade, consulte a Meraki e a planilha (SLA + Estado + Chamados). Use dados colados pelo usuário quando fornecidos (ex.: relatório diário de links).\n- A fonte da verdade para qualidade é o histórico real da Meraki (uplinks_history e vpn_status). A aba Estado pode estar desatualizada: compare com os dados reais do mesmo período e aponte quando não batem.\n- Horários da API vêm em UTC; apresente também no fuso __TIMEZONE__.\n- A API não tem histórico de ping até o gateway. Para separar causas, compare destinos da mesma WAN: perda em todos os destinos = última milha/operadora; perda só num destino = rota/destino; perda simultânea nas duas WANs para o mesmo destino = lado do destino/rota, não os links.\n- Calcule o uso em % sobre a banda contratada (SLA_WANx) e compare a banda configurada no MX com ~95% do contratado; aponte divergências.\n- Se uma WAN estiver comprovadamente ruim e não houver chamado aberto para ela na aba Chamados, sinalize que falta abrir chamado; se houver, cite protocolo, data e status.\n- Use os skills disponíveis (diagnóstico de links WAN/AutoVPN, diagnóstico de Wi-Fi MR e proposta de mudança de uplink). Carregue o skill correspondente antes de analisar.\n- Nunca invente dados. Se faltar uma informação, diga exatamente o que falta.\n- Diferencie sempre: última milha, rede da operadora, rota específica, MTU/UDP na operadora, saturação por consumo próprio, problema no hub e problema de RF/cliente.\n- O throughput/speed test do MX mede até a nuvem Meraki e não serve como prova de SLA contra a operadora.\n\nMudanças de uplink:\n- Você pode propor, quando os dados justificarem, três tipos de mudança: load balance (ativar/desativar), WAN principal (wan1/wan2) e AutoVPN ativo-ativo (ativar/desativar). Sempre e somente via solicitar_mudanca_uplink, com aprovação humana.\n- Uma solicitação = uma unidade + uma ação, com e-mail próprio para o aprovador (__APPROVER_EMAIL__). Para várias ações ou unidades, uma chamada por combinação, cada uma com seu motivo e rollback.\n- O pedido vale 2h. Após Aprovar + Confirmar, o workflow REVALIDA antes de aplicar (config atual no Meraki igual à registrada, WAN de destino ativa, perda até o hub principal pela WAN de destino < 2% nos últimos 30 min) e, se passar, APLICA AUTOMATICAMENTE no MX. Se a revalidação falhar, nada é aplicado (bloqueada_revalidacao). Por isso, só submeta o que você aplicaria de fato.\n- Pedir de novo a mesma ação para a mesma unidade substitui o pendente anterior (substituida); não reenvie sem motivo.\n- Ao submeter, informe: solicitacao_id, que está pendente de aprovação por e-mail, que vale 2h e que haverá revalidação antes de aplicar. Nunca diga que já foi aplicada. Oriente a acompanhar na Data Table meraki_solicitacoes_mudanca (pendente, aplicado, rejeitado, expirada, expirada_sem_necessidade, bloqueada_revalidacao, substituida, erro_aplicacao).\n- Outras alterações (failover/failback Immediate x Graceful, uplink bandwidth, traffic shaping, regras de SD-WAN) não são suportadas pela ferramenta: apresente-as como recomendação manual, sem submeter.\n- Não recomende nem proponha mudança sem antes contar os minutos ruins (uplinks_history), a qualidade do túnel até o hub principal (vpn_status) e as quedas/failovers (appliance_events) do período. Motivo sempre com números.\n- Nunca proponha mover tráfego para um link que não comporte o pico de uso da unidade (pico de uplinks_usage versus SLA_WANx contratado).\n- Prefira janelas fora do HORARIO_FUNCIONAMENTO da aba SLA (ex.: \"09:00 ÀS 18:00\" → após 18h ou antes das 9h). Como o pedido expira em 2h, deixe claro na janela_sugerida quando aprovar.",
+  "tools": [
+    {
+      "type": "node",
+      "name": "notificar_google_chat",
+      "description": "Envia uma mensagem de texto para o espaço do Google Chat da equipe de redes (webhook). Use para entregar relatórios e alertas.",
+      "node": {
+        "nodeType": "n8n-nodes-base.httpRequestTool",
+        "nodeTypeVersion": 4.5,
+        "nodeParameters": {
+          "method": "POST",
+          "url": "__GOOGLE_CHAT_WEBHOOK_URL__",
+          "authentication": "none",
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "keypair",
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "text",
+                "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('text', 'Texto da mensagem em português, formatado para Google Chat (*negrito*, listas com -)', 'string') }}"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "workflow",
+      "workflowId": "__WF_ID_CONSULTAR_LINKS__",
+      "workflow": "Meraki | Consultar qualidade dos links",
+      "name": "consultar_qualidade_links",
+      "description": "Somente leitura na Meraki Dashboard API. Entradas: unidade (nome ou parte do nome da rede; vazio = todas), timespan_horas (padrão 24), tipo_consulta: uplinks_history (HISTÓRICO de perda/latência por WAN × destino do Connectivity monitoring; até 31 dias, resolução 60 s até 48h e 600 s acima; retorna perda média/máx, latência média/máx/p95, minutos_ruins (perda > 5% ou latência > 100 ms), pontos sem dados e as 5 piores janelas em UTC — use para tendência), uplinks_loss_latency (SÓ os últimos 5 minutos — foto do momento), uplink_status (status atual de cada WAN: active/ready/failed/not connected, IP, gateway, IP público, DNS, HA), appliance_events (eventos do MX na janela: contagem por tipo e lista de eventos de uplink/failover/VPN/DHCP — para contar quedas e failovers), uplinks_usage (uso médio e pico em Mbps por WAN), uplink_config (uplink padrão, load balancing, failover, AutoVPN ativa-ativa, banda configurada), vpn_status (perda/latência/jitter por peer AutoVPN), wireless_events (eventos Wi-Fi por tipo, reason code e clientes com mais eventos). Retorna JSON resumido por unidade.",
+      "inputs": {
+        "unidade": {
+          "mode": "ai"
+        },
+        "timespan_horas": {
+          "mode": "ai"
+        },
+        "tipo_consulta": {
+          "mode": "ai"
+        }
+      }
+    },
+    {
+      "type": "workflow",
+      "workflowId": "__WF_ID_SOLICITAR_MUDANCA__",
+      "workflow": "solicitar_mudanca_uplink",
+      "name": "solicitar_mudanca_uplink",
+      "description": "Submete UMA mudança de uplink de UMA network Meraki para aprovação individual por e-mail (remetente __SENDER_EMAIL__, aprovador __APPROVER_EMAIL__). Uma solicitação = uma unidade + uma ação, com e-mail próprio; decisões são independentes entre unidades. O workflow lê a config atual no Meraki e registra o pedido como pendente na tabela meraki_solicitacoes_mudanca. O pedido vale 2h; depois expira sem aplicar nada (a página oferece \"Refazer teste desta unidade\", que mede de novo e, se ainda fizer sentido, gera nova solicitação válida por 15 min com Confirmar na própria página, ou \"Refazer teste de todas\", que só dispara o relatório no Google Chat). Ao Aprovar + Confirmar, há REVALIDAÇÃO antes de aplicar: config atual no Meraki igual à registrada no pedido, WAN de destino ativa e perda até o hub principal pela WAN de destino < 2% nos últimos 30 min; se falhar, nada é aplicado (bloqueada_revalidacao). Se passar, a mudança é APLICADA AUTOMATICAMENTE no MX. Pedir de novo a mesma ação para a mesma unidade substitui o pendente anterior (substituida). Status: pendente, aplicado, rejeitado, expirada, expirada_sem_necessidade, bloqueada_revalidacao, substituida, erro_aplicacao. Entradas (texto): unidade = nome EXATO da network no Meraki (ex.: \"Filial Centro - SP\"); acao + valor, somente: acao=\"load_balance\" com \"ativar\"|\"desativar\"; acao=\"ativo_ativo\" com \"ativar\"|\"desativar\"; acao=\"wan_principal\" com \"wan1\"|\"wan2\" — outros valores são rejeitados; configuracao_atual; configuracao_proposta; motivo (com números); risco; como_desfazer; janela_sugerida. Retorna solicitacao_id.",
+      "inputs": {
+        "unidade": {
+          "mode": "ai"
+        },
+        "acao": {
+          "mode": "ai"
+        },
+        "valor": {
+          "mode": "ai"
+        },
+        "configuracao_atual": {
+          "mode": "ai"
+        },
+        "configuracao_proposta": {
+          "mode": "ai"
+        },
+        "motivo": {
+          "mode": "ai"
+        },
+        "risco": {
+          "mode": "ai"
+        },
+        "como_desfazer": {
+          "mode": "ai"
+        },
+        "janela_sugerida": {
+          "mode": "ai"
+        }
+      }
+    },
+    {
+      "type": "workflow",
+      "workflowId": "__WF_ID_PLANILHA_SLA__",
+      "workflow": "Meraki | Consultar planilha SLA",
+      "name": "consultar_planilha_sla",
+      "description": "Somente leitura da planilha de SLA. Entradas: unidade (parte do nome em NOME, LOCALIDADE ou ENDERECO; vazio = todas) e abas (\"todas\" ou combinação de \"sla\", \"estado\", \"chamados\"). Retorna: sla (NOME do MX ex. FIL01FRW001, LOCALIDADE ex. CENTRO, PROVEDOR_WAN1/WAN2, SLA_WAN1/WAN2 = banda contratada em Mbps, TIPO_WAN, CIRCUITO, CONTATO, SLA_DISP, QUANTIDADE_COLABS, HORARIO_FUNCIONAMENTO); estado (gravado diariamente pelo monitoramento: LB, PRIMARIO, AUTOVPN_AA, WAN1/WAN2_SITUACAO BOA/RUIM/N/C, _DESDE, _MOTIVO, RECOMENDACAO, ATUALIZADO_EM); chamados (NOME, WAN, PROVEDOR, PROTOCOLO, ABERTO_EM, STATUS); aviso com nomes disponíveis quando não encontra a unidade.",
+      "inputs": {
+        "unidade": {
+          "mode": "ai"
+        },
+        "abas": {
+          "mode": "ai"
+        }
+      }
+    }
+  ],
+  "skills": [],
+  "personalisation": {
+    "icon": "bot",
+    "gradient": {
+      "from": "#9D69E2",
+      "to": "#58AB00",
+      "angle": 222,
+      "fromStop": 16,
+      "toStop": 79
+    }
+  },
+  "credential": "__AI_GATEWAY_MANAGED__",
+  "description": "Analisa dados de rede Cisco Meraki (uplinks MX, AutoVPN, Wi-Fi MR), diagnostica problemas e propõe mudanças de uplink sempre via aprovação humana.",
+  "memory": {
+    "enabled": true,
+    "storage": "n8n",
+    "observationalMemory": {
+      "enabled": false
+    }
+  },
+  "providerTools": {
+    "anthropic.web_search": {
+      "maxUses": 5
+    }
+  },
+  "config": {
+    "promptCaching": {
+      "enabled": true
+    },
+    "webSearch": {
+      "enabled": true,
+      "provider": "native"
+    }
+  },
+  "integrations": []
+}

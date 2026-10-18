@@ -1,0 +1,51 @@
+{
+  "_leia_me": "Copie para config.json (já está no .gitignore), preencha e rode: python scripts/configure.py render",
+
+  "_organizacao": "ID da organização Meraki: Dashboard > Organization > Settings (ou GET /organizations).",
+  "MERAKI_ORG_ID": "123456",
+  "ORG_NAME": "Minha Empresa",
+  "TIMEZONE": "America/Sao_Paulo",
+
+  "_n8n": "URL pública do seu n8n (os links do e-mail de aprovação apontam para cá) e o path do webhook de aprovação.",
+  "N8N_BASE_URL": "https://seu-n8n.exemplo.com",
+  "APPROVAL_WEBHOOK_PATH": "meraki-aprovacao",
+
+  "_aprovacao": "Quem recebe o e-mail de aprovação e quem envia (a conta do Gmail OAuth2 precisa poder enviar como SENDER_EMAIL).",
+  "APPROVER_EMAIL": "aprovador@exemplo.com",
+  "SENDER_EMAIL": "automacao-rede@exemplo.com",
+  "SENDER_NAME": "Automação de Rede",
+  "LOGO_URL": "",
+
+  "_notificacao": "Webhook do espaço do Google Chat (Apps e integrações > Webhooks). É um segredo: nunca faça commit.",
+  "GOOGLE_CHAT_WEBHOOK_URL": "https://chat.googleapis.com/v1/spaces/XXXX/messages?key=...&token=...",
+
+  "_planilha": "ID da planilha (trecho da URL entre /d/ e /edit). Abas SLA, Estado e Chamados: modelos em templates/.",
+  "GOOGLE_SHEET_ID": "",
+
+  "_hubs": "Hub PRINCIPAL pesa no status das unidades; SECUNDÁRIO só é reportado à parte. REGEX casa com o nome do peer AutoVPN. Sem hub secundário: use \"(?!x)x\".",
+  "PRIMARY_HUB_LABEL": "vMX GCP",
+  "PRIMARY_HUB_SHORT": "GCP",
+  "PRIMARY_HUB_REGEX": "google|gcp",
+  "SECONDARY_HUB_LABEL": "vMX Azure",
+  "SECONDARY_HUB_SHORT": "Azure",
+  "SECONDARY_HUB_REGEX": "azure",
+
+  "_excecoes": "Networks (trecho do nome) e IPs de destino que ficam fora do relatório e da análise.",
+  "IGNORED_NETWORKS": ["laboratorio", "datacenter"],
+  "IGNORED_DESTINATIONS": [],
+
+  "_ids": "Opcional. Preencha depois de importar (ID na URL de cada workflow / credencial). Vazio = selecionar no n8n.",
+  "DATA_TABLE_ID": "",
+  "WORKFLOW_IDS": {
+    "consultar_links": "",
+    "planilha_sla": "",
+    "solicitar_mudanca": "",
+    "relatorio_diario": ""
+  },
+  "CREDENTIAL_IDS": {
+    "meraki_leitura": "",
+    "meraki_escrita": "",
+    "gmail": "",
+    "google_sheets": ""
+  }
+}

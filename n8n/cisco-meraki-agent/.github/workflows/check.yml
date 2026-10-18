@@ -1,0 +1,36 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Procurar segredos e dados de organização
+        run: python scripts/configure.py check
+      - name: Validar JSON e JavaScript dos workflows
+        run: |
+          python scripts/configure.py validate --dir workflows
+          python scripts/configure.py validate --dir agent
+      - name: Render de teste com o config de exemplo
+        run: |
+          python - <<'PY'
+          import json
+          c = json.load(open("config.example.json"))
+          c["N8N_BASE_URL"] = "https://n8n.ci.example.com"
+          c["GOOGLE_CHAT_WEBHOOK_URL"] = "https://chat.googleapis.com/v1/spaces/CI/messages?key=k&token=t"
+          c["GOOGLE_SHEET_ID"] = "ci-sheet"
+          json.dump(c, open("config.ci.json", "w"))
+          PY
+          python scripts/configure.py render --config config.ci.json --out dist-ci
+          python scripts/configure.py validate --dir dist-ci

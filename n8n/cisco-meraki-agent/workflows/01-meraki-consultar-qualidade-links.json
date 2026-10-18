@@ -1,0 +1,1111 @@
+{
+  "name": "Meraki | Consultar qualidade dos links",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "unidade"
+            },
+            {
+              "name": "timespan_horas",
+              "type": "number"
+            },
+            {
+              "name": "tipo_consulta"
+            }
+          ]
+        }
+      },
+      "id": "a8d8379a-ec20-4b1a-882f-a390d1319b9c",
+      "name": "Recebe consulta",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "org",
+              "name": "id",
+              "type": "string",
+              "value": "__MERAKI_ORG_ID__"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7de55efe-61cd-4f04-96f7-854d3e41d20e",
+      "name": "Define organização",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $(\"Define organização\").first().json.id }}/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8f9bf66a-d538-40c0-9d37-5392371b2c41",
+      "name": "Lista redes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        496,
+        128
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const entrada = $('Recebe consulta').first().json;\nconst tipo = String(entrada.tipo_consulta || '').trim();\nconst unidade = String(entrada.unidade || '').trim().toLowerCase();\nconst horas = Number(entrada.timespan_horas) > 0 ? Number(entrada.timespan_horas) : 24;\nconst orgId = $('Define organização').first().json.id;\nconst validos = ['uplinks_loss_latency', 'uplinks_usage', 'uplink_config', 'vpn_status', 'wireless_events', 'uplinks_history', 'uplink_status', 'appliance_events'];\nif (!validos.includes(tipo)) {\n  return [{ json: { tipo: 'erro', erro: 'tipo_consulta inválido. Use: ' + validos.join(', ') } }];\n}\nconst precisa = tipo === 'wireless_events' ? 'wireless' : 'appliance';\nlet redes = $input.all().map(i => i.json).filter(n => (n.productTypes || []).includes(precisa));\nif (unidade) redes = redes.filter(n => String(n.name || '').toLowerCase().includes(unidade));\nif (redes.length === 0) {\n  return [{ json: { tipo: 'erro', erro: 'Nenhuma rede (' + precisa + ') encontrada para a unidade \"' + (entrada.unidade || 'todas') + '\"' } }];\n}\nreturn redes.map(n => ({ json: { tipo, orgId, networkId: n.id, networkName: n.name, timespanSeg: Math.round(horas * 3600), horas } }));"
+      },
+      "id": "e64c6b62-bbfb-4aa3-a63e-b76eaedb5742",
+      "name": "Filtra unidade",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "uplinks_loss_latency",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "uplinks_loss_latency"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "uplinks_usage",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "uplinks_usage"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "uplink_config",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "uplink_config"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "vpn_status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "vpn_status"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "wireless_events",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "wireless_events"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "uplinks_history",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "uplinks_history"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "uplink_status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "uplink_status"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "appliance_events",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "appliance_events"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "erro"
+        }
+      },
+      "id": "675a7730-6b4e-4299-b34e-fcb00689613a",
+      "name": "Roteia por tipo",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $json.orgId }}/devices/uplinksLossAndLatency",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timespan",
+              "value": "300"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5f86b6ef-983c-4359-b32b-d12e5651bb8a",
+      "name": "Perda e latência por uplink",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1248,
+        128
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const entrada = $('Recebe consulta').first().json;\nconst redes = $('Filtra unidade').all().map(i => i.json);\nconst tipo = redes[0] ? redes[0].tipo : 'erro';\nif (tipo === 'erro') return [{ json: { erro: redes[0] ? redes[0].erro : 'Erro desconhecido' } }];\nconst nomePorId = {};\nredes.forEach(r => { nomePorId[r.networkId] = r.networkName; });\nconst itens = $input.all();\nconst r2 = v => Math.round(Number(v) * 100) / 100;\nconst resumo = (arr, campo) => {\n  const v = arr.map(x => Number(x[campo])).filter(x => !isNaN(x));\n  if (!v.length) return null;\n  return { media: r2(v.reduce((a, b) => a + b, 0) / v.length), max: r2(Math.max(...v)) };\n};\nconst redeDoItem = it => {\n  const p = Array.isArray(it.pairedItem) ? it.pairedItem[0] : it.pairedItem;\n  return redes[(p && p.item) || 0] || redes[0];\n};\nlet resultados = [];\nlet observacao = '';\nif (tipo === 'uplinks_loss_latency') {\n  observacao = 'Janela fixa dos últimos 5 minutos (limite da API para este endpoint).';\n  resultados = itens.map(i => i.json).filter(x => nomePorId[x.networkId]).map(x => ({\n    unidade: nomePorId[x.networkId], serial: x.serial, uplink: x.uplink, destino: x.ip,\n    perda_pct: resumo(x.timeSeries || [], 'lossPercent'), latencia_ms: resumo(x.timeSeries || [], 'latencyMs'),\n    inicio: (x.timeSeries || [])[0] ? x.timeSeries[0].ts : null,\n    fim: (x.timeSeries || []).length ? x.timeSeries[x.timeSeries.length - 1].ts : null,\n  }));\n} else if (tipo === 'uplinks_usage') {\n  const porRede = {};\n  itens.forEach((it, idx) => {\n    const rede = redes[idx] || redeDoItem(it);\n    let pts = [];\n    try { const raw = it.json.data !== undefined ? it.json.data : it.json; pts = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { pts = []; }\n    if (!Array.isArray(pts)) pts = [pts];\n    pts.forEach(x => {\n    const seg = (new Date(x.endTime) - new Date(x.startTime)) / 1000 || 1;\n    (x.byInterface || []).forEach(b => {\n      const k = rede.networkName + '|' + b.interface;\n      const mbps = ((Number(b.sent) || 0) + (Number(b.received) || 0)) * 8 / seg / 1e6;\n      if (!porRede[k]) porRede[k] = { unidade: rede.networkName, uplink: b.interface, amostras: [], pico_em: null, pico: 0 };\n      porRede[k].amostras.push(mbps);\n      if (mbps > porRede[k].pico) { porRede[k].pico = mbps; porRede[k].pico_em = x.startTime; }\n    });\n    });\n  });\n  resultados = Object.values(porRede).map(r => ({\n    unidade: r.unidade, uplink: r.uplink,\n    uso_medio_mbps: r2(r.amostras.reduce((a, b) => a + b, 0) / (r.amostras.length || 1)),\n    pico_mbps: r2(r.pico), pico_em: r.pico_em,\n  }));\n} else if (tipo === 'uplink_config') {\n  const sel = $('Seleção de uplink').all();\n  resultados = itens.map((it, idx) => ({\n    unidade: (redes[idx] || redes[0]).networkName,\n    selecao_uplink: sel[idx] && !sel[idx].json.error ? sel[idx].json : null,\n    banda_configurada: it.json.error ? null : (it.json.bandwidthLimits || it.json),\n  }));\n} else if (tipo === 'vpn_status') {\n  resultados = itens.map(i => i.json).filter(x => nomePorId[x.networkId]).map(x => ({\n    unidade: x.networkName,\n    peers: (x.merakiVpnPeers || []).map(p => ({\n      peer: p.networkName,\n      perda_pct: (p.lossPercentageSummaries || []).map(s => ({ uplink: s.senderUplink, media: s.avgLossPercentage, max: s.maxLossPercentage })),\n      latencia_ms: (p.latencySummaries || []).map(s => ({ uplink: s.senderUplink, media: s.avgLatencyMs, max: s.maxLatencyMs })),\n      jitter_ms: (p.jitterSummaries || []).map(s => ({ uplink: s.senderUplink, media: s.avgJitter, max: s.maxJitter })),\n    })),\n  }));\n} else if (tipo === 'wireless_events') {\n  resultados = itens.map(it => {\n    const rede = redeDoItem(it);\n    const evs = it.json.events || [];\n    const porTipo = {}; const porReason = {}; const porCliente = {};\n    evs.forEach(e => {\n      porTipo[e.type] = (porTipo[e.type] || 0) + 1;\n      const reason = e.eventData && e.eventData.reason;\n      if (reason !== undefined) porReason[reason] = (porReason[reason] || 0) + 1;\n      const c = e.clientMac || e.clientDescription;\n      if (c) porCliente[c] = (porCliente[c] || 0) + 1;\n    });\n    const topClientes = Object.entries(porCliente).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([cliente, eventos]) => ({ cliente, eventos }));\n    return {\n      unidade: rede.networkName, total_eventos: evs.length, inicio: it.json.pageStartAt, fim: it.json.pageEndAt,\n      por_tipo: porTipo, por_reason_code: porReason, clientes_mais_eventos: topClientes,\n      ultimos_eventos: evs.slice(0, 30).map(e => ({ ts: e.occurredAt, tipo: e.type, cliente: e.clientMac, ap: e.deviceName, ssid: e.ssidNumber, reason: e.eventData && e.eventData.reason })),\n    };\n  });\n} else if (tipo === 'uplinks_history') {\n  const alvos = $('Expande alvos').all().map(i => i.json);\n  if (alvos[0] && alvos[0].semAlvos) {\n    resultados = [];\n    observacao = 'Nenhum uplink ativo encontrado.';\n  } else {\n    observacao = 'Histórico por destino monitorado. Minuto ruim = perda > 5% ou latência > 100 ms. Horários em UTC.';\n    resultados = itens.map((it, idx) => {\n      const a = alvos[idx] || {};\n      let pts = [];\n      try { const raw = it.json.data !== undefined ? it.json.data : it.json; pts = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { pts = []; }\n      if (!Array.isArray(pts)) pts = [];\n      const res = a.horas <= 48 ? 60 : 600;\n      const validos = pts.filter(p => p.lossPercent !== null && p.lossPercent !== undefined);\n      const ruins = validos.filter(p => Number(p.lossPercent) > 5 || Number(p.latencyMs) > 100);\n      const janelas = [];\n      ruins.forEach(p => {\n        const t = new Date(p.startTs).getTime();\n        const ult = janelas[janelas.length - 1];\n        if (ult && t - ult.fimMs <= 3 * 60000 + res * 1000) { ult.fimMs = t; ult.n++; ult.perdaMax = Math.max(ult.perdaMax, Number(p.lossPercent) || 0); }\n        else janelas.push({ inicioMs: t, fimMs: t, n: 1, perdaMax: Number(p.lossPercent) || 0 });\n      });\n      const lat = validos.map(p => Number(p.latencyMs)).filter(x => !isNaN(x)).sort((x, y) => x - y);\n      return {\n        unidade: a.unidade, serial: a.serial, uplink: a.uplink, destino: a.ip, gateway: a.gateway,\n        erro: it.json.error ? String(it.json.error.message || it.json.error) : undefined,\n        pontos: pts.length, sem_dados: pts.length - validos.length,\n        perda_pct: resumo(validos, 'lossPercent'), latencia_ms: resumo(validos, 'latencyMs'),\n        latencia_p95_ms: lat.length ? lat[Math.floor(lat.length * 0.95)] : null,\n        minutos_ruins: Math.round(ruins.length * res / 60),\n        piores_janelas: janelas.sort((x, y) => y.n - x.n).slice(0, 5).map(j => ({\n          inicio: new Date(j.inicioMs).toISOString(), fim: new Date(j.fimMs + res * 1000).toISOString(),\n          minutos: Math.round(j.n * res / 60), perda_max: j.perdaMax,\n        })),\n      };\n    });\n  }\n} else if (tipo === 'uplink_status') {\n  resultados = itens.map(i => i.json).filter(x => x.serial).map(x => ({\n    unidade: nomePorId[x.networkId] || x.networkId, serial: x.serial, modelo: x.model, ultimo_reporte: x.lastReportedAt,\n    ha: x.highAvailability,\n    uplinks: (x.uplinks || []).map(u => ({ uplink: u.interface, status: u.status, ip: u.ip, gateway: u.gateway, ip_publico: u.publicIp,\n      dns: [u.primaryDns, u.secondaryDns].filter(Boolean).join(' / '), atribuicao: u.ipAssignedBy })),\n  }));\n} else if (tipo === 'appliance_events') {\n  resultados = itens.map(it => {\n    const rede = redeDoItem(it);\n    const evs = it.json.events || [];\n    const porTipo = {};\n    evs.forEach(e => { porTipo[e.type] = (porTipo[e.type] || 0) + 1; });\n    const relevantes = evs.filter(e => /uplink|failover|wan|vpn|dhcp|cellular|link|down|up|ha_|carp/i.test(String(e.type) + ' ' + String(e.description)));\n    return {\n      unidade: rede.networkName, total_eventos: evs.length, inicio: it.json.pageStartAt, fim: it.json.pageEndAt,\n      por_tipo: porTipo,\n      eventos_uplink_vpn: relevantes.slice(0, 50).map(e => ({ ts: e.occurredAt, tipo: e.type, descricao: e.description, dispositivo: e.deviceName, dados: e.eventData })),\n    };\n  });\n}\nreturn [{ json: { tipo_consulta: tipo, unidade_filtro: entrada.unidade || 'todas', janela_horas: redes[0].horas, observacao, total: resultados.length, resultados } }];"
+      },
+      "id": "30de125a-2583-403f-8259-e817c8ce7f73",
+      "name": "Formata resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/appliance/uplinks/usageHistory",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timespan",
+              "value": "={{ Math.min($json.timespanSeg, 2592000) }}"
+            },
+            {
+              "name": "resolution",
+              "value": "={{ $json.horas > 6 ? 3600 : 300 }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "61084d43-8a9e-427a-9e85-66b5b5fbf4c6",
+      "name": "Histórico de uso por WAN",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1248,
+        320
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/appliance/trafficShaping/uplinkSelection",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "id": "651454e0-3fa7-4939-b7c3-e254a85b9a49",
+      "name": "Seleção de uplink",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1024,
+        512
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $(\"Filtra unidade\").item.json.networkId }}/appliance/trafficShaping/uplinkBandwidth",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "id": "eab838d9-8efe-4d30-8a59-ead024b943a6",
+      "name": "Banda configurada dos uplinks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1248,
+        512
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $json.orgId }}/appliance/vpn/stats",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timespan",
+              "value": "={{ Math.min($json.timespanSeg, 2678400) }}"
+            },
+            {
+              "name": "perPage",
+              "value": "300"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3966f32f-33d5-4c4a-bad4-fdc88ccf6936",
+      "name": "Estatísticas AutoVPN",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1248,
+        704
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/events",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "productType",
+              "value": "wireless"
+            },
+            {
+              "name": "perPage",
+              "value": "1000"
+            },
+            {
+              "name": "startingAfter",
+              "value": "={{ $now.minus({ seconds: $json.timespanSeg }).toISO() }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "id": "8244f8f4-232a-4af5-9f54-47d1d47c679e",
+      "name": "Eventos Wi-Fi",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1248,
+        896
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $json.orgId }}/appliance/uplink/statuses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "networkIds[]",
+              "value": "={{ $json.networkId }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "id": "0173439f-b773-4111-8251-af9248e941e1",
+      "name": "Status dos uplinks (histórico)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        576,
+        1088
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/appliance/connectivityMonitoringDestinations",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "id": "7747b59e-5396-4a7e-9e1c-ac37d455ae6b",
+      "name": "Destinos monitorados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        800,
+        1088
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const status = $('Status dos uplinks (histórico)').all().map(i => i.json);\nconst destinos = $input.all().map(i => i.json);\nconst redes = $('Filtra unidade').all().map(i => i.json);\nconst nome = id => (redes.find(r => r.networkId === id) || {}).networkName || id;\nconst base = redes[0] || {};\nconst out = [];\nstatus.forEach((d, idx) => {\n  if (!d.serial) return;\n  const dst = (destinos[idx] && destinos[idx].destinations) || [];\n  let ips = dst.map(x => x.ip).filter(Boolean);\n  if (!ips.length) ips = ['8.8.8.8'];\n  (d.uplinks || []).filter(u => ['active', 'ready'].includes(u.status)).forEach(u => {\n    ips.forEach(ip => out.push({ json: {\n      serial: d.serial, networkId: d.networkId, unidade: nome(d.networkId), uplink: u.interface,\n      status_uplink: u.status, gateway: u.gateway || '', ip,\n      timespanSeg: Math.min(base.timespanSeg || 86400, 2678400), horas: base.horas || 24,\n    } }));\n  });\n});\nif (!out.length) return [{ json: { semAlvos: true } }];\nreturn out;"
+      },
+      "id": "b98a4c17-b5b6-4fa6-bf18-b31231909177",
+      "name": "Expande alvos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/devices/{{ $json.serial }}/lossAndLatencyHistory",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "ip",
+              "value": "={{ $json.ip }}"
+            },
+            {
+              "name": "uplink",
+              "value": "={{ $json.uplink }}"
+            },
+            {
+              "name": "timespan",
+              "value": "={{ $json.timespanSeg }}"
+            },
+            {
+              "name": "resolution",
+              "value": "={{ $json.horas <= 48 ? 60 : 600 }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 2
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "6494edb4-9aa1-41f7-9995-babc793ed112",
+      "name": "Histórico de perda e latência",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1248,
+        1088
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $json.orgId }}/appliance/uplink/statuses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "networkIds[]",
+              "value": "={{ $json.networkId }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "id": "ad12e600-6018-4df6-ac26-926588fed6ed",
+      "name": "Status atual dos uplinks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1248,
+        1280
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/events",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "productType",
+              "value": "appliance"
+            },
+            {
+              "name": "perPage",
+              "value": "1000"
+            },
+            {
+              "name": "startingAfter",
+              "value": "={{ $now.minus({ seconds: $json.timespanSeg }).toISO() }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "id": "71aeb117-9298-48da-bba6-df0792c19ac2",
+      "name": "Eventos do MX",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1248,
+        1472
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "__CRED_MERAKI_READ_ID__",
+          "name": "Meraki API (leitura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 📡 Meraki | Consultar qualidade dos links\nSub-workflow **somente leitura** chamado pelo agente (ferramenta `consultar_qualidade_links`) e pelo relatório diário.\n\n**Entradas:** `unidade` (trecho do nome da network; vazio = todas), `timespan_horas`, `tipo_consulta`.\n\n**Tipos:** uplinks_history · uplinks_loss_latency · uplink_status · appliance_events · uplinks_usage · uplink_config · vpn_status · wireless_events",
+        "height": 420,
+        "width": 520,
+        "color": 4
+      },
+      "id": "c4ae2ffd-5122-52fc-869c-ed86537f23d6",
+      "name": "Leia-me: Consultar qualidade dos links",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ Como configurar\nEste workflow vem com **marcadores** `__ASSIM__`.\n\n**Recomendado:** preencha `config.json` e rode\n`python scripts/configure.py render`\ne importe o arquivo gerado em `dist/`.\n\n**Manual:** troque cada marcador listado no README (seção *Marcadores*) e selecione as credenciais nos nós destacados.\n\n**Neste workflow:**\n- `__MERAKI_ORG_ID__` no nó *Define organização*\n- Credencial **Cisco Meraki API** (só leitura) em todos os nós HTTP",
+        "height": 420,
+        "width": 520,
+        "color": 4
+      },
+      "id": "2b67425a-9bd1-5a3f-9eca-5d60b437d2d2",
+      "name": "Configurar: organização e credencial",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -520
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Recebe consulta": {
+      "main": [
+        [
+          {
+            "node": "Define organização",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Define organização": {
+      "main": [
+        [
+          {
+            "node": "Lista redes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista redes": {
+      "main": [
+        [
+          {
+            "node": "Filtra unidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtra unidade": {
+      "main": [
+        [
+          {
+            "node": "Roteia por tipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteia por tipo": {
+      "main": [
+        [
+          {
+            "node": "Perda e latência por uplink",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Histórico de uso por WAN",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Seleção de uplink",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Estatísticas AutoVPN",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Eventos Wi-Fi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Status dos uplinks (histórico)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Status atual dos uplinks",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Eventos do MX",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formata resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Perda e latência por uplink": {
+      "main": [
+        [
+          {
+            "node": "Formata resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico de uso por WAN": {
+      "main": [
+        [
+          {
+            "node": "Formata resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seleção de uplink": {
+      "main": [
+        [
+          {
+            "node": "Banda configurada dos uplinks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Banda configurada dos uplinks": {
+      "main": [
+        [
+          {
+            "node": "Formata resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estatísticas AutoVPN": {
+      "main": [
+        [
+          {
+            "node": "Formata resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eventos Wi-Fi": {
+      "main": [
+        [
+          {
+            "node": "Formata resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status dos uplinks (histórico)": {
+      "main": [
+        [
+          {
+            "node": "Destinos monitorados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Destinos monitorados": {
+      "main": [
+        [
+          {
+            "node": "Expande alvos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expande alvos": {
+      "main": [
+        [
+          {
+            "node": "Histórico de perda e latência",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico de perda e latência": {
+      "main": [
+        [
+          {
+            "node": "Formata resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status atual dos uplinks": {
+      "main": [
+        [
+          {
+            "node": "Formata resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eventos do MX": {
+      "main": [
+        [
+          {
+            "node": "Formata resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [
+    {
+      "id": "635da424-5dcf-4e0d-b33c-8751f6bea348",
+      "name": "Localizar unidades",
+      "nodeIds": [
+        "7de55efe-61cd-4f04-96f7-854d3e41d20e",
+        "8f9bf66a-d538-40c0-9d37-5392371b2c41",
+        "e64c6b62-bbfb-4aa3-a63e-b76eaedb5742"
+      ],
+      "description": "Busca a organização e as redes Meraki e filtra pela unidade pedida pelo agente (ou todas)."
+    },
+    {
+      "id": "58136309-683d-4e77-9d6a-d0758789133b",
+      "name": "Consultar e resumir",
+      "nodeIds": [
+        "675a7730-6b4e-4299-b34e-fcb00689613a",
+        "5f86b6ef-983c-4359-b32b-d12e5651bb8a",
+        "61084d43-8a9e-427a-9e85-66b5b5fbf4c6",
+        "651454e0-3fa7-4939-b7c3-e254a85b9a49",
+        "eab838d9-8efe-4d30-8a59-ead024b943a6",
+        "3966f32f-33d5-4c4a-bad4-fdc88ccf6936",
+        "8244f8f4-232a-4af5-9f54-47d1d47c679e",
+        "0173439f-b773-4111-8251-af9248e941e1",
+        "7747b59e-5396-4a7e-9e1c-ac37d455ae6b",
+        "b98a4c17-b5b6-4fa6-bf18-b31231909177",
+        "6494edb4-9aa1-41f7-9995-babc793ed112",
+        "ad12e600-6018-4df6-ac26-926588fed6ed",
+        "71aeb117-9298-48da-bba6-df0792c19ac2",
+        "30de125a-2583-403f-8259-e817c8ce7f73"
+      ],
+      "description": "Somente leitura: perda/latência (agora e histórico), uso, status, configuração, eventos do MX, AutoVPN ou Wi-Fi."
+    }
+  ],
+  "tags": []
+}

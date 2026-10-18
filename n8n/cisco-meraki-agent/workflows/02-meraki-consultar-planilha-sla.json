@@ -1,0 +1,228 @@
+{
+  "name": "Meraki | Consultar planilha SLA",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "unidade"
+            },
+            {
+              "name": "abas"
+            }
+          ]
+        }
+      },
+      "id": "158536fa-a7a2-4732-962e-bd3dfd1f29b3",
+      "name": "Recebe consulta SLA",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__GOOGLE_SHEET_ID__",
+          "cachedResultName": "Meraki_SLA_Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "SLA"
+        },
+        "options": {}
+      },
+      "id": "64d33153-03a7-4bef-b7bf-e55fe1928003",
+      "name": "Ler SLA",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "__CRED_GSHEETS_ID__",
+          "name": "Google Sheets (service account)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__GOOGLE_SHEET_ID__",
+          "cachedResultName": "Meraki_SLA_Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Estado"
+        },
+        "options": {}
+      },
+      "id": "6ee8742a-4127-4b48-b1c1-318fedf875d1",
+      "name": "Ler Estado",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "__CRED_GSHEETS_ID__",
+          "name": "Google Sheets (service account)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__GOOGLE_SHEET_ID__",
+          "cachedResultName": "Meraki_SLA_Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Chamados"
+        },
+        "options": {}
+      },
+      "id": "1db53db9-6305-470e-8b4b-ae69dd9f3683",
+      "name": "Ler Chamados",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "__CRED_GSHEETS_ID__",
+          "name": "Google Sheets (service account)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const entrada = $('Recebe consulta SLA').first().json;\nconst termo = String(entrada.unidade || '').trim().toLowerCase();\nconst abasPedido = String(entrada.abas || 'todas').toLowerCase();\nconst quer = a => abasPedido === 'todas' || abasPedido === '' || abasPedido.includes(a);\nconst lista = n => { try { return $(n).all().map(i => i.json).filter(r => Object.keys(r).length > 0 && !r.error); } catch (e) { return []; } };\nconst casa = r => !termo || ['NOME', 'LOCALIDADE', 'ENDERECO', 'UNIDADE'].some(k => String(r[k] || '').toLowerCase().includes(termo));\nconst limpa = r => { const o = {}; for (const [k, v] of Object.entries(r)) { if (k !== 'row_number' && v !== '' && v != null) o[k] = v; } return o; };\nconst sla = lista('Ler SLA');\nconst slaFiltrado = sla.filter(casa);\nconst nomes = new Set(slaFiltrado.map(r => String(r.NOME || '').trim()).filter(Boolean));\nconst relacionado = r => !termo || nomes.has(String(r.NOME || '').trim()) || casa(r);\nconst out = { unidade_filtro: entrada.unidade || 'todas' };\nif (quer('sla')) out.sla = slaFiltrado.map(limpa);\nif (quer('chamados')) out.chamados = lista('Ler Chamados').filter(relacionado).map(limpa);\nif (quer('estado')) out.estado = lista('Ler Estado').filter(relacionado).map(limpa);\nif (termo && slaFiltrado.length === 0) out.aviso = 'Nenhuma linha da aba SLA corresponde a \"' + entrada.unidade + '\". Nomes disponíveis: ' + sla.map(r => r.NOME + (r.LOCALIDADE ? ' (' + r.LOCALIDADE + ')' : '')).join(', ');\nreturn [{ json: out }];"
+      },
+      "id": "be1fb452-4775-4f63-a2a2-90474535a8c3",
+      "name": "Monta resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 📒 Meraki | Consultar planilha SLA\nSub-workflow **somente leitura** da planilha de SLA (abas `SLA`, `Estado`, `Chamados`).\n\nModelos das abas em `templates/` (CSV). A coluna **LOCALIDADE** precisa ser uma palavra que aparece no nome da network no Meraki.",
+        "height": 420,
+        "width": 520,
+        "color": 4
+      },
+      "id": "b5c728aa-ad02-509f-9221-c5faaf48a261",
+      "name": "Leia-me: Consultar planilha SLA",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ Como configurar\nEste workflow vem com **marcadores** `__ASSIM__`.\n\n**Recomendado:** preencha `config.json` e rode\n`python scripts/configure.py render`\ne importe o arquivo gerado em `dist/`.\n\n**Manual:** troque cada marcador listado no README (seção *Marcadores*) e selecione as credenciais nos nós destacados.\n\n**Neste workflow:**\n- `__GOOGLE_SHEET_ID__` nos 3 nós do Google Sheets\n- Credencial **Google Sheets** (service account com acesso de leitura à planilha)",
+        "height": 420,
+        "width": 520,
+        "color": 4
+      },
+      "id": "f8c69bac-43f5-5ca8-bf36-1d32ff261aaf",
+      "name": "Configurar: planilha",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -520
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Recebe consulta SLA": {
+      "main": [
+        [
+          {
+            "node": "Ler SLA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler SLA": {
+      "main": [
+        [
+          {
+            "node": "Ler Estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler Estado": {
+      "main": [
+        [
+          {
+            "node": "Ler Chamados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler Chamados": {
+      "main": [
+        [
+          {
+            "node": "Monta resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

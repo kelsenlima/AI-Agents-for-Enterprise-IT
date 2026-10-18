@@ -1,0 +1,11 @@
+# valores reais e arquivos gerados (em qualquer agente)
+**/config.json
+**/dist/
+**/dist-ci/
+**/config.ci.json
+# exports brutos do n8n (podem conter segredos)
+*.export.json
+**/exports/
+__pycache__/
+.venv/
+.DS_Store
