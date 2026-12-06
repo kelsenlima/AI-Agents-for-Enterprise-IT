@@ -2,6 +2,18 @@
 
 Todas as mudanças relevantes deste repositório / All notable changes to this repository.
 
+## [2.1.0] - 2026-12-06
+
+### Meraki Pulse: workflows completos / full workflows
+- 16 workflows n8n genéricos em `n8n/pulse-suite/meraki-pulse/workflows`, prontos para importar / 16 importable generic workflows.
+
+### O que melhorou em relação à v1 / What improved since v1
+- **De 4 para 16 workflows.** Ferramentas novas: firewall (leitura e auditoria), inventário e próximo bloco de IP livre, logs e tráfego por aplicação, diagnóstico avançado (hubs, túneis, ping de teste, localizar cliente, licenciamento), documentação oficial.
+- **Mudanças mais seguras.** Dupla aprovação por e-mail (primeira análise + aprovação final), pedido com validade, revalidação da configuração antes de aplicar e backup automático antes de mudanças relevantes.
+- **Novas ações com aprovação.** Provisionar unidade nova (questionário, plano, criação clonando a unidade modelo, diagnóstico e correção) e restaurar configuração (simulação, diferenças e restauração parcial).
+- **Seriais fora do chat.** Link seguro para associar equipamentos sem expor números de série.
+- **Rotinas.** Vigia de WAN (pede a troca sozinho em horário comercial), relatório diário por unidade e alerta de falha dos workflows.
+
 ## [2.0.0] - 2026-12-06
 
 ### Adicionado / Added
