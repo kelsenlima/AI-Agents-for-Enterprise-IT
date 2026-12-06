@@ -52,6 +52,7 @@ Todos os agentes seguem as mesmas regras, independentemente do domínio:
 ```
 <agente>/
 ├── README.md            visão geral, pré-requisitos e como recriar no n8n
+├── workflows/          workflows n8n prontos para importar
 ├── agent/
 │   ├── instructions.md  instruções do agente (system prompt), genéricas
 │   └── skills/          uma skill por arquivo
@@ -66,7 +67,7 @@ Todos os agentes seguem as mesmas regras, independentemente do domínio:
 4. Substitua todos os marcadores `<...>` pelos valores do seu ambiente.
 5. Comece com as ferramentas de leitura. Ative as de escrita só depois de testar o fluxo de aprovação.
 
-> Os workflows completos (JSON) de cada agente serão publicados em releases seguintes. A v1 do agente Meraki, com workflows, continua em [`../cisco-meraki-agent`](../cisco-meraki-agent/).
+> Os workflows completos (JSON) de cada agente estão na pasta `workflows/` de cada um: Meraki Pulse na [v2.1.0](https://github.com/kelsenlima/AI-Agents-for-Enterprise-IT/releases/tag/v2.1.0), Qualys Pulse na [v2.2.0](https://github.com/kelsenlima/AI-Agents-for-Enterprise-IT/releases/tag/v2.2.0) e SOC Pulse na [v2.3.0](https://github.com/kelsenlima/AI-Agents-for-Enterprise-IT/releases/tag/v2.3.0). A v1 do agente Meraki continua em [`../cisco-meraki-agent`](../cisco-meraki-agent/).
 
 ---
 
@@ -112,7 +113,7 @@ The biggest change was not the AI model. It was **governance**: every new capabi
 4. Replace every `<...>` placeholder with your own values.
 5. Start with read-only tools. Enable write tools only after testing the approval flow.
 
-> Full workflow exports (JSON) will ship in upcoming releases. Meraki agent v1, with workflows, remains in [`../cisco-meraki-agent`](../cisco-meraki-agent/).
+> Full workflow exports (JSON) live in each agent's `workflows/` folder (releases v2.1.0, v2.2.0 and v2.3.0). Meraki agent v1 remains in [`../cisco-meraki-agent`](../cisco-meraki-agent/).
 
 ---
 
