@@ -2,6 +2,17 @@
 
 Todas as mudanças relevantes deste repositório / All notable changes to this repository.
 
+## [2.2.0] - 2026-12-06
+
+### Qualys Pulse: workflows completos / full workflows
+- 4 workflows n8n genéricos em `n8n/pulse-suite/qualys-pulse/workflows`.
+
+### O que melhorou / What improved
+- **Coleta com histórico.** A coleta da API do Qualys grava cada fotografia, o que permite comparar datas e medir tendência.
+- **Métrica da meta.** Cálculo da meta de severidade 4 e 5 com ritmo necessário e base para índice de exposição, burn rate e MTTR.
+- **Resumo semanal** da evolução para a liderança.
+- **Alerta de falha** da coleta, para a métrica nunca ficar velha sem ninguém perceber.
+
 ## [2.1.0] - 2026-12-06
 
 ### Meraki Pulse: workflows completos / full workflows
