@@ -1,0 +1,123 @@
+{
+  "name": "SOC Pulse | Histórico de chamados",
+  "nodes": [
+    {
+      "id": "a1",
+      "name": "Pedido",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "busca"
+            },
+            {
+              "name": "dias",
+              "type": "number"
+            },
+            {
+              "name": "max",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a2",
+      "name": "Monta busca",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const p = $json;\nconst limpa = s => String(s || '').replace(/[\"\\\\]/g, ' ').trim();\nconst busca = limpa(p.busca);\nconst dias = Math.min(Math.max(parseInt(p.dias) || 180, 7), 730);\nconst max = Math.min(Math.max(parseInt(p.max) || 15, 1), 40);\nconst fontes = '(summary ~ \"StellarCyber\" OR summary ~ \"Qualys\" OR summary ~ \"Trend\" OR text ~ \"Stellar Cyber\" OR text ~ \"Trend Micro\")';\nconst chaves = (busca.toUpperCase().match(/<PROJ>-?\\d{3,7}/g) || []).map(k => k.replace(/^<PROJ>-?/, '<PROJ>-'));\nif (chaves.length) return [{ json: { jql: 'key in (' + chaves.join(',') + ')', max: chaves.length, busca, dias, por_chave: true } }];\nlet jql = 'project = AHD AND created >= -' + dias + 'd AND ' + fontes;\nif (busca) {\n  const termos = busca.split(/[,;]+/).map(t => t.trim()).filter(Boolean).slice(0, 5);\n  jql += ' AND (' + termos.map(t => 'text ~ \"\\\\\"' + t + '\\\\\"\"').join(' OR ') + ')';\n}\njql += ' ORDER BY created DESC';\nreturn [{ json: { jql, max, busca, dias } }];"
+      }
+    },
+    {
+      "id": "a3",
+      "name": "Lê chamados",
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": "={{ $json.max }}",
+        "options": {
+          "jql": "={{ $json.jql }}",
+          "fields": "summary,description,status,created,comment"
+        }
+      },
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "a4",
+      "name": "Organiza histórico",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const txt = n => { if (!n) return ''; if (typeof n === 'string') return n; if (Array.isArray(n)) return n.map(txt).join(' '); return (n.text || '') + ' ' + txt(n.content); };\nconst limpo = s => txt(s).replace(/![^!\\n]{1,300}!/g, '[imagem]').replace(/\\[~accountid:[^\\]]+\\]/g, '@pessoa').replace(/\\s+/g, ' ').trim();\nconst cfg = $('Monta busca').first().json;\nconst itens = $input.all().map(i => i.json).filter(j => j && j.key);\nconst chamados = itens.map(j => {\n  const f = j.fields || {};\n  const coms = ((f.comment || {}).comments || []).map(c => ({ autor: (c.author || {}).displayName || '', data: (c.created || '').slice(0, 10), texto: limpo(c.body).slice(0, 700) }));\n  const soc = coms.filter(c => /SOC/i.test(c.autor));\n  const itops = coms.filter(c => !/SOC|Automation/i.test(c.autor));\n  const desc = limpo(f.description);\n  return {\n    chave: j.key,\n    link: '<JIRA_BASE_URL>' + j.key,\n    criado: (f.created || '').slice(0, 10),\n    status: (f.status || {}).name || '',\n    fonte: /stellar/i.test(f.summary + desc) ? 'Stellar Cyber' : /qualys/i.test(f.summary + desc) ? 'Qualys' : /trend/i.test(f.summary + desc) ? 'Trend' : 'outra',\n    titulo: f.summary || '',\n    resumo_do_relatorio: (soc[0] ? soc[0].texto : desc.slice(0, 900)),\n    relatorio_completo: cfg.por_chave ? desc.slice(0, 12000) : undefined,\n    tratativa_itops: itops.map(c => c.data + ' ' + c.autor + ': ' + c.texto)\n  };\n});\n// Estatísticas para insights: tipos de alerta, IPs e servidores que mais aparecem\nconst conta = arr => Object.entries(arr.reduce((m, k) => (m[k] = (m[k] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1]);\nconst brutos = itens.map(j => { const f = j.fields || {}; return { t: String(f.summary || ''), d: limpo(f.description) }; });\nconst tipos = conta(brutos.map(b => b.t.replace(/\\(Stellar.*$/i, '').replace(/ and \\d+ others?/i, '').trim()).filter(Boolean)).slice(0, 8);\nconst ipsPub = conta(brutos.flatMap(b => Array.from(new Set((b.t + ' ' + b.d).match(/\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b/g) || []))).filter(ip => !/^(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|127\\.)/.test(ip))).slice(0, 8);\nconst hosts = conta(brutos.flatMap(b => Array.from(new Set(((b.t + ' ' + b.d).toLowerCase().match(/\\b(?:gcp|azr|hwa?|eqx)srv[a-z0-9-]+/g) || []))))).slice(0, 8);\nconst estatisticas = {\n  tipos_de_alerta_mais_frequentes: tipos.map(([k, v]) => k + ': ' + v),\n  ips_publicos_recorrentes: ipsPub.map(([k, v]) => k + ': ' + v + ' chamado(s)'),\n  servidores_mais_citados: hosts.map(([k, v]) => k + ': ' + v + ' chamado(s)'),\n  nuvem_dos_servidores: hosts.map(([k]) => k + ' = ' + (/^<HOST>/.test(k) ? 'GCP' : /^<HOST>/.test(k) ? 'Azure' : /^hwa?srv/.test(k) ? 'Huawei' : '<UNIDADE>'))\n};\nreturn [{ json: {\n  estatisticas,\n  busca: cfg.busca || '(todos os chamados de Stellar, Qualys e Trend)',\n  periodo_dias: cfg.dias,\n  total_encontrado: chamados.length,\n  chamados,\n  observacao: chamados.length ? 'tratativa_itops mostra como o ITOps resolveu casos parecidos. Use como precedente, sem copiar decisão às cegas.' : 'Nenhum chamado parecido no período. Não invente precedente.'\n} }];"
+      }
+    }
+  ],
+  "connections": {
+    "Pedido": {
+      "main": [
+        [
+          {
+            "node": "Monta busca",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta busca": {
+      "main": [
+        [
+          {
+            "node": "Lê chamados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê chamados": {
+      "main": [
+        [
+          {
+            "node": "Organiza histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

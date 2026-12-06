@@ -1,0 +1,54 @@
+{
+  "name": "SOC Pulse | Inteligência de ameaças",
+  "nodes": [
+    {
+      "id": "b1",
+      "name": "Pedido",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "indicador"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b2",
+      "name": "Consulta fontes externas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const entrada = String($json.indicador || '').trim();\nconst ipv4 = /^(25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}$/;\nconst hash = /^[a-fA-F0-9]{32}$|^[a-fA-F0-9]{40}$|^[a-fA-F0-9]{64}$/;\nconst dominio = /^(?!-)[a-z0-9-]{1,63}(\\.[a-z0-9-]{1,63})+$/i;\nconst tipo = ipv4.test(entrada) ? 'ip' : hash.test(entrada) ? 'hash' : dominio.test(entrada) ? 'dominio' : 'invalido';\nif (tipo === 'invalido') return [{ json: { indicador: entrada, erro: 'Indicador inválido. Envie um IPv4, um domínio ou um hash (MD5, SHA1, SHA256).' } }];\nconst privado = tipo === 'ip' && (/^10\\./.test(entrada) || /^192\\.168\\./.test(entrada) || /^172\\.(1[6-9]|2\\d|3[01])\\./.test(entrada) || /^127\\./.test(entrada) || /^169\\.254\\./.test(entrada) || /^100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\./.test(entrada));\nif (privado) return [{ json: { indicador: entrada, tipo, privado: true, observacao: 'IP privado: não existe reputação externa. Use o inventário (nuvens e unidades) para identificar o ativo.' } }];\nconst pega = async (nome, url, headers) => {\n  try { const r = await this.helpers.httpRequest({ url, json: true, timeout: 12000, headers: Object.assign({ 'User-Agent': '<EMPRESA>-itops-soc' }, headers || {}) }); return [nome, r]; }\n  catch (e) { const c = e.httpCode || (e.response && e.response.status) || ''; return [nome, { indisponivel: true, codigo: String(c), motivo: String(e.message || e).slice(0, 160) }]; }\n};\nconst pedidos = [];\nif (tipo === 'ip') {\n  pedidos.push(pega('shodan_internetdb', 'https://internetdb.shodan.io/' + entrada));\n  pedidos.push(pega('greynoise', 'https://api.greynoise.io/v3/community/' + entrada));\n  pedidos.push(pega('ipinfo', 'https://ipinfo.io/' + entrada + '/json'));\n  pedidos.push(pega('otx', '<URL>' + entrada + '/general'));\n} else if (tipo === 'dominio') {\n  pedidos.push(pega('otx', '<URL>' + entrada + '/general'));\n} else {\n  pedidos.push(pega('otx', '<URL>' + entrada + '/general'));\n}\nconst r = Object.fromEntries(await Promise.all(pedidos));\nconst out = { indicador: entrada, tipo, consultado_em: new Date().toISOString() };\nif (r.shodan_internetdb) {\n  const s = r.shodan_internetdb;\n  out.shodan = s.indisponivel ? (s.codigo === '404' ? { visto: false, nota: 'IP sem registro no Shodan (sem portas abertas conhecidas).' } : s) : { visto: true, portas_abertas: s.ports || [], servicos: (s.cpes || []).slice(0, 10), hostnames: (s.hostnames || []).slice(0, 5), tags: s.tags || [], cves_expostas: (s.vulns || []).slice(0, 15), total_cves: (s.vulns || []).length };\n}\nif (r.greynoise) {\n  const g = r.greynoise;\n  out.greynoise = g.indisponivel ? (g.codigo === '404' ? { visto: false, nota: 'GreyNoise não viu este IP varrendo a internet (não é ruído conhecido).' } : g) : { visto: true, ruido_internet: !!g.noise, servico_benigno_conhecido: !!g.riot, classificacao: g.classification || '', nome: g.name || '', ultimo_visto: g.last_seen || '' };\n}\nif (r.ipinfo) {\n  const i = r.ipinfo;\n  out.ipinfo = i.indisponivel ? i : { org_asn: i.org || '', cidade: i.city || '', regiao: i.region || '', pais: i.country || '', hostname: i.hostname || '', anycast: !!i.anycast };\n}\nif (r.otx) {\n  const o = r.otx;\n  if (o.indisponivel) out.otx = o;\n  else {\n    const pi = o.pulse_info || {};\n    const pulses = (pi.pulses || []).slice(0, 5).map(p => ({ nome: p.name, criado: String(p.created || '').slice(0, 10), tags: (p.tags || []).slice(0, 6), adversario: p.adversary || '' }));\n    out.otx = { relatos_de_ameaca: pi.count || 0, exemplos: pulses, familias_malware: ((pi.related || {}).other || {}).malware_families || [], reputacao: o.reputation || 0 };\n  }\n}\nconst sinais = [];\nif (out.greynoise && out.greynoise.servico_benigno_conhecido) sinais.push('GreyNoise marca como serviço benigno conhecido (' + out.greynoise.nome + '): cuidado antes de bloquear.');\nif (out.greynoise && out.greynoise.classificacao === 'malicious') sinais.push('GreyNoise classifica como malicioso.');\nif (out.greynoise && out.greynoise.ruido_internet) sinais.push('IP faz varredura em massa na internet (ruído): não é ataque direcionado à <EMPRESA>.');\nif (out.otx && out.otx.relatos_de_ameaca > 0) sinais.push('Citado em ' + out.otx.relatos_de_ameaca + ' relato(s) de ameaça no AlienVault OTX.');\nif (out.shodan && out.shodan.total_cves > 0) sinais.push('O próprio IP de origem expõe ' + out.shodan.total_cves + ' CVE(s): costuma ser máquina comprometida usada como trampolim.');\nif (out.shodan && (out.shodan.tags || []).length) sinais.push('Tags no Shodan: ' + out.shodan.tags.join(', ') + '.');\nout.sinais = sinais.length ? sinais : ['Nenhuma fonte externa trouxe sinal forte. Decida pelo comportamento descrito no relatório.'];\nout.observacao = 'Fontes públicas sem chave de API. Fonte indisponível não significa IP limpo.';\nreturn [{ json: out }];"
+      }
+    }
+  ],
+  "connections": {
+    "Pedido": {
+      "main": [
+        [
+          {
+            "node": "Consulta fontes externas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
