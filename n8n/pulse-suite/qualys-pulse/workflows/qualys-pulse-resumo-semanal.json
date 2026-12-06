@@ -1,0 +1,182 @@
+{
+  "name": "Qualys Pulse – Resumo semanal",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "45 8 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "8c0c064c-dd31-419f-9ce5-867bc62a737c",
+      "name": "Segunda 08:45",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_kpis"
+        },
+        "returnAll": true
+      },
+      "id": "b6d6f6cb-0714-42da-88e7-45d4f6579432",
+      "name": "DT – KPIs (ler)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: true } }];"
+      },
+      "id": "fa332e5f-ac09-4477-8899-889f0b8792c2",
+      "name": "1 item",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_top_acoes"
+        },
+        "returnAll": true
+      },
+      "id": "9adaa0b6-4b36-4083-a40e-3489ebd01528",
+      "name": "DT – top ações (ler)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Resumo semanal do Qualys Pulse para o Google Chat\nconst kpis = $('DT – KPIs (ler)').all().map(i => i.json).filter(k => k && k.data).sort((a, b) => a.data.localeCompare(b.data));\nconst top = $('DT – top ações (ler)').all().map(i => i.json).filter(t => t && t.rank).sort((a, b) => a.rank - b.rank).slice(0, 5);\nif (!kpis.length) return [{ json: { text: '*Qualys Pulse*: nenhum KPI gravado ainda. Verifique a coleta.' } }];\n\n// Evita que o Google Chat transforme nomes como ASP.NET em link\nconst semLink = (s) => String(s || '').replace(/\\.(?=[A-Za-z])/g, '.​');\n// Encurta o título sem cortar no meio: remove o trecho entre parênteses (CVE) e corta na última palavra\nconst titulo = (s, max = 80) => {\n  let t = String(s || '').replace(/\\s*\\([^)]*\\)?\\s*$/, '').trim();\n  if (t.length > max) t = t.slice(0, max).replace(/\\s+\\S*$/, '') + '…';\n  return semLink(t);\n};\nconst fmt = (v) => String(v).replace('.', ',');\n\nconst atual = kpis[kpis.length - 1];\nconst alvo = new Date(Date.parse(atual.data) - 7 * <ID>).toISOString().slice(0, 10);\nconst ant = [...kpis].reverse().find(k => k.data <= alvo) || kpis[0];\nconst primeiraSemana = ant.data === atual.data;\n\nconst dif = (a, b) => {\n  const d = (a || 0) - (b || 0);\n  const pct = b ? (d / b * 100).toFixed(1).replace('.', ',') : '0,0';\n  const s = d > 0 ? '+' : '';\n  return s + d + ' (' + s + pct + '%)';\n};\n// Fluxo: na primeira semana usa o último dia; depois, soma os dias após a referência\nconst periodo = primeiraSemana ? [atual] : kpis.filter(k => k.data > ant.data);\nconst novas = periodo.reduce((s, k) => s + (k.novas_24h_sev4_5 || 0), 0);\nconst corrigidas = periodo.reduce((s, k) => s + (k.corrigidas_24h_sev4_5 || 0), 0);\nconst saldo = corrigidas - novas;\nconst rotuloFluxo = primeiraSemana ? 'Últimas 24h' : 'Semana';\n\nconst semPatchTop = top.filter(t => !t.com_patch);\n\nconst linhas = [\n  '*Qualys Pulse – resumo semanal* (' + (primeiraSemana ? 'referência ' + atual.data : ant.data + ' a ' + atual.data) + ')',\n  primeiraSemana ? '_Primeira semana de medição: as comparações semanais começam no próximo resumo._' : null,\n  '',\n  '*Meta sev 4+5:* ' + atual.abertos_sev4_5 + ' abertas' + (primeiraSemana ? '' : ', ' + dif(atual.abertos_sev4_5, ant.abertos_sev4_5) + ' na semana') + '. Faltam ' + atual.dias_para_meta + ' dias.',\n  '- Acionável pela Infra: *' + atual.acionavel_infra + '* (ritmo necessário: ' + fmt(atual.ritmo_necessario_dia) + ' por dia)',\n  '- Fora do controle direto: ' + atual.sem_patch + ' sem patch (upgrade de aplicação) | ' + atual.excecao_aprovada + ' exceção aprovada | ' + atual.excecao_proposta + ' exceção em avaliação',\n  '- ' + rotuloFluxo + ': ' + corrigidas + ' corrigidas x ' + novas + ' novas (saldo ' + (saldo > 0 ? '+' : '') + saldo + ')',\n  '',\n  '*Índice de exposição:* ' + atual.indice_exposicao + (primeiraSemana ? '' : ', ' + dif(atual.indice_exposicao, ant.indice_exposicao) + ' na semana') + ' | acionável: ' + atual.indice_exposicao_acionavel,\n  '*Dentro do SLA:* ' + fmt(atual.pct_dentro_sla_sev4_5) + '% | MTTR sev 5: ' + fmt(atual.mttr_dias_sev5) + ' dias | sev 4: ' + fmt(atual.mttr_dias_sev4) + ' dias | Reabertas: ' + atual.reabertas_sev4_5,\n  atual.hosts_sem_scan_7d ? '*Atenção:* ' + atual.hosts_sem_scan_7d + ' host(s) sem scan há mais de 7 dias (correções podem não estar aparecendo).' : null,\n  '',\n  '*Top 5 ações de maior impacto:*',\n  ...top.map(t => t.rank + '. ' + titulo(t.titulo) + ' (QID ' + t.qid + ') | sev ' + t.severidade + ' | ' + t.hosts + ' hosts, ' + t.hosts_producao + ' em produção' + (t.exploit ? ' | com exploit' : '') + (t.com_patch ? '' : ' | *sem patch*')),\n  semPatchTop.length ? '' : null,\n  semPatchTop.length ? '*Decisão necessária:* ' + semPatchTop.length + ' das 5 principais não têm patch (exigem upgrade da aplicação). Precisam de dono e prazo com os responsáveis pelas aplicações, ou de exceção formal.' : null,\n  '',\n  'Detalhes e plano de correção: pergunte ao agente Qualys Pulse no n8n Chat.',\n].filter(l => l !== null);\n\nreturn [{ json: { text: linhas.join('\\n') } }];"
+      },
+      "id": "cee8c905-0e34-4ba8-a806-e1cd6c6b5aaa",
+      "name": "Montar mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "<GOOGLE_CHAT_WEBHOOK_URL>",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {}
+      },
+      "id": "dfc5b499-6ac9-40f0-8840-1991f80c59d0",
+      "name": "Google Chat – enviar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1104,
+        0
+      ],
+      "notesInFlow": true,
+      "notes": "Configure: (1) troque ESPACO pelo ID do espaço do Google Chat; (2) crie uma credencial Custom Auth com {\"qs\":{\"key\":\"<key do webhook>\",\"token\":\"<token do webhook>\"}} e selecione aqui.",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Segunda 08:45": {
+      "main": [
+        [
+          {
+            "node": "DT – KPIs (ler)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – KPIs (ler)": {
+      "main": [
+        [
+          {
+            "node": "1 item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1 item": {
+      "main": [
+        [
+          {
+            "node": "DT – top ações (ler)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – top ações (ler)": {
+      "main": [
+        [
+          {
+            "node": "Montar mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar mensagem": {
+      "main": [
+        [
+          {
+            "node": "Google Chat – enviar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

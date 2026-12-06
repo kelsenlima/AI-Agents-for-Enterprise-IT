@@ -1,0 +1,79 @@
+{
+  "name": "Qualys Pulse – Alerta de falha",
+  "nodes": [
+    {
+      "id": "b951299b-2522-4aa3-bb32-daa6d7ccae3d",
+      "name": "Quando a coleta falhar",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "2b57da4d-42a0-406d-8628-f0e98fbbde66",
+      "name": "Montar alerta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Alerta de falha da coleta do Qualys Pulse\nconst e = $json;\nconst linhas = [\n  '*Qualys Pulse – falha na coleta*',\n  'Workflow: ' + ((e.workflow && e.workflow.name) || ''),\n  'Nó: ' + ((e.execution && e.execution.lastNodeExecuted) || ''),\n  'Erro: ' + String((e.execution && e.execution.error && e.execution.error.message) || '').slice(0, 300),\n  'Execução: ' + ((e.execution && e.execution.url) || ''),\n  'Enquanto não for corrigido, as métricas e o agente usam os dados da última coleta com sucesso.',\n];\nreturn [{ json: { text: linhas.join('\\n') } }];"
+      }
+    },
+    {
+      "id": "d52e09a7-fa56-4f2a-9ac6-e158bd1bd369",
+      "name": "Google Chat – enviar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "notes": "Configure: (1) troque ESPACO pelo ID do espaço do Google Chat; (2) crie uma credencial Custom Auth com {\"qs\":{\"key\":\"<key do webhook>\",\"token\":\"<token do webhook>\"}} e selecione aqui.",
+      "notesInFlow": true,
+      "parameters": {
+        "method": "POST",
+        "url": "<GOOGLE_CHAT_WEBHOOK_URL>",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Quando a coleta falhar": {
+      "main": [
+        [
+          {
+            "node": "Montar alerta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar alerta": {
+      "main": [
+        [
+          {
+            "node": "Google Chat – enviar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

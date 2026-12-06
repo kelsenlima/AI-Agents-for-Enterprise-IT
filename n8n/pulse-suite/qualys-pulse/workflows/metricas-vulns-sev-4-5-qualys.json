@@ -1,0 +1,1138 @@
+{
+  "name": "Métricas Vulns Sev 4-5 (Qualys)",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-modo",
+              "name": "modo",
+              "value": "diario",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "efa5f27e-ac88-4fd2-b848-92d8a571206b",
+      "name": "Modo diário",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -432,
+        -1120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "05921089-e26c-4f74-bbca-085589c1a5fb",
+      "name": "Backfill histórico (rodar 1x)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        -928
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-modo",
+              "name": "modo",
+              "value": "backfill",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "45ebee35-7992-468e-97fd-30e212589c94",
+      "name": "Modo backfill",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -432,
+        -928
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-planilha_id",
+              "name": "planilha_id",
+              "value": "<ID>",
+              "type": "string"
+            },
+            {
+              "id": "a-tags_prod",
+              "name": "tags_prod",
+              "value": "DEB-PROD,RHEL-PROD,SRV-PROD-WIN",
+              "type": "string"
+            },
+            {
+              "id": "a-tags_nprod",
+              "name": "tags_nprod",
+              "value": "DEB-NPROD,SRV-NPROD-WIN",
+              "type": "string"
+            },
+            {
+              "id": "a-categorias_excluidas",
+              "name": "categorias_excluidas",
+              "value": "SCA",
+              "type": "string"
+            },
+            {
+              "id": "a-meta_data",
+              "name": "meta_data",
+              "value": "2027-01-01",
+              "type": "string"
+            },
+            {
+              "id": "a-backfill_dias",
+              "name": "backfill_dias",
+              "value": 180,
+              "type": "number"
+            },
+            {
+              "id": "a-chat_frequencia",
+              "name": "chat_frequencia",
+              "value": "semanal",
+              "type": "string"
+            },
+            {
+              "id": "a-google_chat_webhook",
+              "name": "google_chat_webhook",
+              "value": "<GOOGLE_CHAT_WEBHOOK_URL>",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "2b87118a-3ba6-4ccc-9408-a0220eb31569",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -208,
+        -1024
+      ],
+      "notes": "Parâmetros do workflow. Ajuste planilha_id, meta_data e google_chat_webhook."
+    },
+    {
+      "parameters": {
+        "jsCode": "// =====================================================================\n// Consultas ao Qualys: uma por ambiente (a API em CSV não devolve as tags,\n// então o ambiente é definido pela consulta que trouxe o host).\n// =====================================================================\nconst cfg = $('Config').first().json;\nreturn [\n  { json: { ambiente: 'producao', tags: cfg.tags_prod } },\n  { json: { ambiente: 'nao-producao', tags: cfg.tags_nprod } },\n];\n"
+      },
+      "id": "700bffd7-996e-4af4-bd09-9e682182f47d",
+      "name": "Consultas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        -1024
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://qualysapi.<POD>.apps.qualys.com/api/4.0/fo/asset/host/vm/detection/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Requested-With",
+              "value": "n8n-metricas-vulns"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "action",
+              "value": "list"
+            },
+            {
+              "name": "show_igs",
+              "value": "0"
+            },
+            {
+              "name": "severities",
+              "value": "4-5"
+            },
+            {
+              "name": "status",
+              "value": "New,Active,Re-Opened,Fixed"
+            },
+            {
+              "name": "show_results",
+              "value": "0"
+            },
+            {
+              "name": "use_tags",
+              "value": "1"
+            },
+            {
+              "name": "tag_set_by",
+              "value": "name"
+            },
+            {
+              "name": "tag_include_selector",
+              "value": "any"
+            },
+            {
+              "name": "tag_set_include",
+              "value": "={{ $json.tags }}"
+            },
+            {
+              "name": "truncation_limit",
+              "value": "0"
+            },
+            {
+              "name": "output_format",
+              "value": "CSV_NO_METADATA"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 600000
+        }
+      },
+      "id": "f44eb7bf-e7ef-42a2-bb61-2299514abc6d",
+      "name": "Qualys – detecções (CSV)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        688,
+        -1024
+      ],
+      "notes": "Credencial: Qualys API (VMDR) — usuário svc_devsecops (aper6sd).",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// =====================================================================\n// Normalizar detecções do Qualys (Host Detection API, CSV_NO_METADATA)\n// Entrada : 1 item por ambiente, com o CSV em \"data\" (mesma ordem do nó Consultas)\n// Saída   : 1 item { deteccoes: [...], ids: \"qid1,qid2,...\", total_hosts }\n// Corrigidas antigas são descartadas aqui para economizar memória.\n// =====================================================================\nconst cfg = $('Config').first().json;\nconst consultas = $('Consultas').all();\nconst respostas = $input.all();\n\nconst DIA = <ID>;\nconst agora = Date.now();\nconst modo = String(cfg.modo || 'diario');\nconst janelaDias = modo === 'backfill' ? Number(cfg.backfill_dias || 180) + 1 : 31;\nconst limiteFixed = agora - janelaDias * DIA;\nconst ABERTOS = ['New', 'Active', 'Re-Opened'];\n\n// Parser de CSV (aspas, \"\" escapado, campos vazios sem aspas, CRLF)\nfunction parseCsv(texto) {\n  const linhas = [];\n  let campo = '';\n  let linha = [];\n  let aspas = false;\n  for (let i = 0; i < texto.length; i++) {\n    const c = texto[i];\n    if (aspas) {\n      if (c === '\"') {\n        if (texto[i + 1] === '\"') { campo += '\"'; i++; } else aspas = false;\n      } else campo += c;\n    } else if (c === '\"') aspas = true;\n    else if (c === ',') { linha.push(campo); campo = ''; }\n    else if (c === '\\n') { linha.push(campo); linhas.push(linha); linha = []; campo = ''; }\n    else if (c !== '\\r') campo += c;\n  }\n  if (campo !== '' || linha.length) { linha.push(campo); linhas.push(linha); }\n  return linhas;\n}\n\nconst deteccoes = [];\nconst vistos = new Set();\nconst qids = new Set();\nconst hosts = new Set();\n\nrespostas.forEach((item, i) => {\n  const ambiente = consultas[i] ? consultas[i].json.ambiente : 'desconhecido';\n  const texto = String(item.json.data || '').trim();\n  if (!texto) return; // nenhum host com essas tags\n  if (texto.startsWith('<')) {\n    throw new Error(`Qualys retornou XML em vez de CSV (${ambiente}): ` + texto.slice(0, 600));\n  }\n  const linhas = parseCsv(texto);\n  const cab = linhas.shift() || [];\n  const col = (nome) => {\n    const idx = cab.indexOf(nome);\n    if (idx < 0) throw new Error(`Coluna \"${nome}\" não encontrada no CSV do Qualys. Colunas: ${cab.join(' | ')}`);\n    return idx;\n  };\n  const c = {\n    hostId: col('Host ID'),\n    ip: col('IP Address'),\n    so: col('Operating System'),\n    dns: col('DNS Name'),\n    netbios: col('Netbios Name'),\n    qid: col('QID'),\n    tipo: col('Type'),\n    status: col('Status'),\n    sev: col('Severity'),\n    first: col('First Found Datetime'),\n    last: col('Last Found Datetime'),\n    fixed: col('Last Fixed Datetime'),\n  };\n\n  for (const l of linhas) {\n    if (l.length < cab.length) continue;\n    const status = l[c.status];\n    const lastFixed = l[c.fixed];\n    // Fica só o que está aberto ou foi corrigido dentro da janela\n    if (!ABERTOS.includes(status)) {\n      if (status !== 'Fixed' || !lastFixed || Date.parse(lastFixed) < limiteFixed) continue;\n    }\n    const chave = l[c.hostId] + '|' + l[c.qid];\n    if (vistos.has(chave)) continue;\n    vistos.add(chave);\n\n    const so = l[c.so];\n    // DNS vira nome curto; sem DNS usa NetBIOS ou o IP completo\n    const nome = l[c.dns] ? l[c.dns].split('.')[0] : (l[c.netbios] || l[c.ip] || '');\n    hosts.add(l[c.hostId]);\n    qids.add(l[c.qid]);\n    deteccoes.push({\n      host: nome,\n      ip: l[c.ip],\n      so,\n      ambiente,\n      frente: /windows/i.test(so) ? 'windows' : 'linux',\n      qid: l[c.qid],\n      severidade: Number(l[c.sev]),\n      status,\n      tipo: l[c.tipo],\n      first_found: l[c.first],\n      last_found: l[c.last],\n      last_fixed: lastFixed,\n    });\n  }\n});\n\nreturn [{ json: { deteccoes, ids: [...qids].join(','), total_hosts: hosts.size } }];\n"
+      },
+      "id": "965d08a6-359b-4ce4-a89f-0b733527f9ff",
+      "name": "Normalizar detecções",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        -1024
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://qualysapi.<POD>.apps.qualys.com/api/2.0/fo/knowledge_base/vuln/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Requested-With",
+              "value": "n8n-metricas-vulns"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "action",
+              "value": "list"
+            },
+            {
+              "name": "details",
+              "value": "Basic"
+            },
+            {
+              "name": "ids",
+              "value": "={{ $json.ids }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 600000
+        }
+      },
+      "id": "961e915b-651e-4e82-b1b5-1cb89307667a",
+      "name": "Qualys – KnowledgeBase (categorias)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1136,
+        -1024
+      ],
+      "notes": "Credencial: Qualys API (VMDR) — usuário svc_devsecops (aper6sd).",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// =====================================================================\n// Calcular métricas de vulnerabilidades Sev 4/5 (escopo: servidores, sem SCA)\n// Entrada : histórico da Data table (itens de entrada) + KnowledgeBase do Qualys\n//           (XML em texto) + detecções normalizadas\n// Saída   : 1 item { modo, snapshot, hosts[], backfill[], mensagem }\n// =====================================================================\nconst cfg = $('Config').first().json;\nconst modo = String(cfg.modo || 'diario');\n\n// ---------- 1. Categoria de cada QID (KnowledgeBase, parse leve por regex) ----------\nconst kbXml = String($('Qualys – KnowledgeBase (categorias)').first().json.data || '');\nif (!kbXml.includes('KNOWLEDGE_BASE_VULN_LIST_OUTPUT')) {\n  throw new Error('Resposta inesperada da KnowledgeBase: ' + kbXml.slice(0, 800));\n}\nconst limpa = (s) => (s || '').replace(/^<!\\[CDATA\\[/, '').replace(/\\]\\]>$/, '').trim();\nconst tag = (bloco, nome) => {\n  const m = bloco.match(new RegExp(`<${nome}>([\\\\s\\\\S]*?)</${nome}>`));\n  return m ? limpa(m[1]) : '';\n};\nconst kb = {};\nfor (const m of kbXml.matchAll(/<VULN>([\\s\\S]*?)<\\/VULN>/g)) {\n  const bloco = m[1];\n  kb[tag(bloco, 'QID')] = { categoria: tag(bloco, 'CATEGORY'), titulo: tag(bloco, 'TITLE') };\n}\n\nconst excluidas = String(cfg.categorias_excluidas || '')\n  .split(',')\n  .map((s) => s.trim().toLowerCase())\n  .filter(Boolean);\n\nconst todas = $('Normalizar detecções').first().json.deteccoes;\nconst det = todas\n  .map((d) => ({\n    ...d,\n    categoria: (kb[d.qid] && kb[d.qid].categoria) || 'Desconhecida',\n    titulo: (kb[d.qid] && kb[d.qid].titulo) || '',\n  }))\n  .filter((d) => !excluidas.includes(d.categoria.toLowerCase()));\n\n// ---------- 2. Helpers de data ----------\nconst DIA = <ID>;\nconst agora = new Date();\nconst ts = (s) => (s ? new Date(s).getTime() : NaN);\nconst ABERTOS = ['New', 'Active', 'Re-Opened'];\nconst aberta = (d) => ABERTOS.includes(d.status);\nconst iso = (t) => new Date(t).toISOString().slice(0, 10);\nconst br = (t) => new Date(t).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });\nconst r1 = (n) => Math.round(n * 10) / 10;\nconst conta = (arr, fn) => arr.filter(fn).length;\n\n// ---------- 3. Modo BACKFILL: reconstrói a série histórica ----------\n// Aberta no dia D = encontrada até D e (ainda aberta ou corrigida depois de D).\n// Aproximação: não considera ciclos de reabertura anteriores.\nif (modo === 'backfill') {\n  const dias = Number(cfg.backfill_dias || 180);\n  const backfill = [];\n  for (let i = dias; i >= 1; i--) {\n    const fimDia = new Date(agora.getTime() - i * DIA);\n    fimDia.setUTCHours(23, 59, 59, 999);\n    const t = fimDia.getTime();\n    const abertasNoDia = det.filter(\n      (d) => ts(d.first_found) <= t && (aberta(d) || (d.status === 'Fixed' && ts(d.last_fixed) > t))\n    );\n    backfill.push({\n      data: iso(t),\n      total_aberto: abertasNoDia.length,\n      sev5: conta(abertasNoDia, (d) => d.severidade === 5),\n      sev4: conta(abertasNoDia, (d) => d.severidade === 4),\n      linux: conta(abertasNoDia, (d) => d.frente === 'linux'),\n      windows: conta(abertasNoDia, (d) => d.frente === 'windows'),\n      producao: conta(abertasNoDia, (d) => d.ambiente === 'producao'),\n      nao_producao: conta(abertasNoDia, (d) => d.ambiente !== 'producao'),\n      novas_24h: conta(det, (d) => ts(d.first_found) > t - DIA && ts(d.first_found) <= t),\n      corrigidas_24h: conta(det, (d) => d.status === 'Fixed' && ts(d.last_fixed) > t - DIA && ts(d.last_fixed) <= t),\n      origem: 'backfill (aproximado)',\n    });\n  }\n  return [{ json: { modo, snapshot: null, hosts: [], backfill, mensagem: '' } }];\n}\n\n// ---------- 4. Modo DIÁRIO: foto de hoje ----------\nconst abertas = det.filter(aberta);\nconst idade = (d) => (agora.getTime() - ts(d.first_found)) / DIA;\n\nconst corrigidas30 = det.filter((d) => d.status === 'Fixed' && ts(d.last_fixed) >= agora.getTime() - 30 * DIA);\nconst novas30 = det.filter((d) => ts(d.first_found) >= agora.getTime() - 30 * DIA);\nconst mttr = corrigidas30.length\n  ? r1(corrigidas30.reduce((s, d) => s + (ts(d.last_fixed) - ts(d.first_found)) / DIA, 0) / corrigidas30.length)\n  : '';\n\n// Ritmo líquido (por dia) dos últimos 30 dias e projeção para zerar\nconst ritmo = (corrigidas30.length - novas30.length) / 30;\nlet projecao = '';\nif (abertas.length === 0) projecao = iso(agora.getTime());\nelse if (ritmo > 0) projecao = iso(agora.getTime() + Math.ceil(abertas.length / ritmo) * DIA);\n\nconst snapshot = {\n  data: iso(agora.getTime()),\n  total_aberto: abertas.length,\n  sev5: conta(abertas, (d) => d.severidade === 5),\n  sev4: conta(abertas, (d) => d.severidade === 4),\n  linux: conta(abertas, (d) => d.frente === 'linux'),\n  windows: conta(abertas, (d) => d.frente === 'windows'),\n  producao: conta(abertas, (d) => d.ambiente === 'producao'),\n  nao_producao: conta(abertas, (d) => d.ambiente !== 'producao'),\n  novas_24h: conta(det, (d) => ts(d.first_found) >= agora.getTime() - DIA),\n  corrigidas_24h: conta(det, (d) => d.status === 'Fixed' && ts(d.last_fixed) >= agora.getTime() - DIA),\n  reabertas_abertas: conta(abertas, (d) => d.status === 'Re-Opened'),\n  idade_0_30: conta(abertas, (d) => idade(d) <= 30),\n  idade_31_60: conta(abertas, (d) => idade(d) > 30 && idade(d) <= 60),\n  idade_61_90: conta(abertas, (d) => idade(d) > 60 && idade(d) <= 90),\n  idade_mais_90: conta(abertas, (d) => idade(d) > 90),\n  novas_30d: novas30.length,\n  corrigidas_30d: corrigidas30.length,\n  mttr_dias_30d: mttr,\n  ritmo_liquido_dia: r1(ritmo),\n  projecao_zerar: projecao,\n  meta_data: cfg.meta_data || '',\n  hosts_com_vuln: new Set(abertas.map((d) => d.host)).size,\n  origem: 'diario',\n};\n\n// ---------- 5. Ranking por host ----------\nconst porHost = {};\nfor (const d of abertas) {\n  const h = (porHost[d.host] = porHost[d.host] || {\n    data: snapshot.data,\n    host: d.host,\n    ip: d.ip,\n    ambiente: d.ambiente,\n    frente: d.frente,\n    total_aberto: 0,\n    sev5: 0,\n    sev4: 0,\n    mais_antiga_dias: 0,\n    so: d.so,\n  });\n  h.total_aberto++;\n  if (d.severidade === 5) h.sev5++;\n  if (d.severidade === 4) h.sev4++;\n  h.mais_antiga_dias = Math.max(h.mais_antiga_dias, Math.floor(idade(d)));\n}\nconst hosts = Object.values(porHost).sort((a, b) => b.total_aberto - a.total_aberto);\n\n// ---------- 6. Comparativo com o histórico (Data table qualys_vulns_snapshot) ----------\n// Uma linha por dia; se faltar o dia de referência, estima a partir das próprias\n// detecções (mesma lógica do backfill) e marca com \"~\".\nconst historico = {};\nfor (const it of $input.all()) {\n  const r = it.json || {};\n  if (r.data && r.total_aberto !== undefined && r.total_aberto !== null && r.data < snapshot.data) historico[r.data] = r;\n}\nconst datasHist = Object.keys(historico).sort();\nconst abertasEm = (t) =>\n  det.filter((d) => ts(d.first_found) <= t && (aberta(d) || (d.status === 'Fixed' && ts(d.last_fixed) > t))).length;\nconst referencia = (dias) => {\n  const alvo = iso(agora.getTime() - dias * DIA);\n  const cand = datasHist.filter((d) => d <= alvo);\n  if (cand.length) {\n    const d = cand[cand.length - 1];\n    return { data: d, total: Number(historico[d].total_aberto), estimado: false };\n  }\n  const t = new Date(alvo + 'T23:59:59Z').getTime();\n  return { data: alvo, total: abertasEm(t), estimado: true };\n};\nconst inicioReal = datasHist.find((d) => historico[d].origem === 'diario');\nconst comp = {\n  semana: referencia(7),\n  mes: referencia(30),\n  inicio: inicioReal\n    ? { data: inicioReal, total: Number(historico[inicioReal].total_aberto), estimado: false }\n    : { data: snapshot.data, total: snapshot.total_aberto, estimado: false },\n};\nconst fmtN = (n) => Number(n).toLocaleString('pt-BR');\nconst delta = (de, para) => {\n  const d = para - de;\n  return d > 0 ? `▲ +${fmtN(d)}` : d < 0 ? `▼ −${fmtN(-d)}` : '= 0';\n};\nconst linhaComp = (rotulo, c) =>\n  `${rotulo}: ${c.estimado ? '~' : ''}${fmtN(c.total)} → ${fmtN(snapshot.total_aberto)}  ${delta(c.total, snapshot.total_aberto)}`;\n\n// ---------- 7. Mensagem do Google Chat (foco SecOps: decisão e ação) ----------\nconst fmtData = (t) => new Date(t).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });\nconst fmtD = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 });\nconst pct = (p, t) => (t ? Math.round((p / t) * 100) : 0);\nconst linkPlanilha = cfg.planilha_id ? `<GOOGLE_SHEET_URL>` : '';\n\n// Meta: status + ritmo necessário para zerar no prazo\nlet linhaMeta = '';\nif (snapshot.meta_data) {\n  const valida = /^\\d{4}-\\d{2}-\\d{2}$/.test(snapshot.meta_data);\n  const meta = valida ? new Date(snapshot.meta_data + 'T23:59:59-03:00').getTime() : NaN;\n  const faltam = Math.ceil((meta - agora.getTime()) / DIA);\n  if (!valida || Number.isNaN(meta)) linhaMeta = `🎯 Meta: ⚠️ data inválida (${snapshot.meta_data}) — use AAAA-MM-DD no Config`;\n  else if (faltam < 0) linhaMeta = `🎯 Meta ${br(meta)}: ⏰ vencida — atualizar meta_data no Config`;\n  else {\n    const necessario = faltam > 0 ? Math.ceil(snapshot.total_aberto / faltam) : snapshot.total_aberto;\n    const ok = projecao && new Date(projecao).getTime() <= meta;\n    linhaMeta = ok\n      ? `🎯 Meta ${br(meta)}: ✅ no ritmo (zera ~${br(new Date(projecao).getTime())}) · faltam ${faltam} dias`\n      : `🎯 Meta ${br(meta)}: ⚠️ fora do ritmo · faltam ${faltam} dias · precisa fechar ~${fmtN(necessario)}/dia`;\n  }\n}\n\nconst tendencia =\n  ritmo > 0 ? `📉 caindo ~${fmtD(ritmo)}/dia` : ritmo < 0 ? `📈 subindo ~${fmtD(-ritmo)}/dia` : '➖ estável';\n\n// Pontos de atenção para decisão\nconst criticasVelhas = conta(abertas, (d) => d.severidade === 5 && idade(d) > 30);\nconst top5 = hosts.slice(0, 5);\nconst somaTop5 = top5.reduce((s, h) => s + h.total_aberto, 0);\n\nconst ranking = top5\n  .map(\n    (h, i) =>\n      `${i + 1}. *${h.host}* — ${h.total_aberto} (🔴 ${h.sev5} · 🟠 ${h.sev4}) · ${h.frente === 'windows' ? 'Windows' : 'Linux'} · ${\n        h.ambiente === 'producao' ? 'prod' : 'não-prod'\n      }`\n  )\n  .join('\\n');\n\nconst mensagem = [\n  `🛡️ *SecOps · Vulnerabilidades Críticas/Altas — Servidores* · ${fmtData(agora.getTime())}`,\n  `*${fmtN(snapshot.total_aberto)} abertas*  🔴 ${fmtN(snapshot.sev5)} críticas · 🟠 ${fmtN(snapshot.sev4)} altas`,\n  '',\n  '*📈 Tendência*',\n  `24h: +${fmtN(snapshot.novas_24h)} novas / −${fmtN(snapshot.corrigidas_24h)} corrigidas`,\n  linhaComp('📅 Semana', comp.semana),\n  linhaComp('🗓️ Mês', comp.mes),\n  comp.inicio.data < snapshot.data\n    ? linhaComp(`🏁 Desde ${fmtData(new Date(comp.inicio.data + 'T12:00:00Z').getTime())}`, comp.inicio)\n    : '🏁 Início do acompanhamento: hoje',\n  `30d: +${fmtN(snapshot.novas_30d)} novas / −${fmtN(snapshot.corrigidas_30d)} corrigidas → ${tendencia}`,\n  linhaMeta,\n  '',\n  '*🔎 Onde está*',\n  `🐧 Linux ${fmtN(snapshot.linux)} · 🪟 Windows ${fmtN(snapshot.windows)}`,\n  `🏭 Produção ${fmtN(snapshot.producao)} · 🧪 Não-produção ${fmtN(snapshot.nao_producao)}`,\n  `⏳ Idade: >90d ${fmtN(snapshot.idade_mais_90)} · 61–90d ${fmtN(snapshot.idade_61_90)} · 31–60d ${fmtN(snapshot.idade_31_60)} · ≤30d ${fmtN(snapshot.idade_0_30)}`,\n  `⏱️ MTTR (corrigidas em 30d): ${mttr === '' ? 'n/d' : fmtD(mttr) + ' dias'}`,\n  '',\n  '*🚨 Atenção*',\n  `🔴 Críticas abertas há +30 dias: *${fmtN(criticasVelhas)}*`,\n  top5.length ? `🎯 Top 5 hosts concentram *${pct(somaTop5, snapshot.total_aberto)}%* (${fmtN(somaTop5)} de ${fmtN(snapshot.total_aberto)})` : '',\n  '',\n  top5.length ? '*🔝 Prioridade de ação*' : '🔝 Nenhum host com vulnerabilidade aberta 🎉',\n  ranking,\n  '',\n  linkPlanilha ? `📄 <${linkPlanilha}|Abrir planilha de controle>` : '',\n]\n  .filter((l, i, arr) => l !== null && l !== undefined && !(l === '' && (i === 0 || arr[i - 1] === '')))\n  .join('\\n')\n  .replace(/\\n+$/, '');\n\nreturn [{ json: { modo, snapshot, hosts, backfill: [], comparativo: comp, mensagem } }];\n"
+      },
+      "id": "346cc2b2-39d7-42ad-8bbf-e69a6bec3a85",
+      "name": "Calcular métricas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        -1024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Linhas para a aba \"snapshot_diario\" (1 linha por dia; no backfill, N linhas)\nconst r = $input.first().json;\nconst linhas = r.modo === 'backfill' ? r.backfill : [r.snapshot];\nreturn linhas.filter(Boolean).map((l) => ({ json: l }));\n"
+      },
+      "id": "61903b0c-517b-4dfd-b5be-13371dcb2def",
+      "name": "Linhas snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        -1312
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "<ID>",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "snapshot_diario",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "data"
+          ],
+          "schema": [
+            {
+              "id": "data",
+              "displayName": "data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "total_aberto",
+              "displayName": "total_aberto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sev5",
+              "displayName": "sev5",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sev4",
+              "displayName": "sev4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "linux",
+              "displayName": "linux",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "windows",
+              "displayName": "windows",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "producao",
+              "displayName": "producao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "nao_producao",
+              "displayName": "nao_producao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "novas_24h",
+              "displayName": "novas_24h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "corrigidas_24h",
+              "displayName": "corrigidas_24h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "reabertas_abertas",
+              "displayName": "reabertas_abertas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "idade_0_30",
+              "displayName": "idade_0_30",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "idade_31_60",
+              "displayName": "idade_31_60",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "idade_61_90",
+              "displayName": "idade_61_90",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "idade_mais_90",
+              "displayName": "idade_mais_90",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "novas_30d",
+              "displayName": "novas_30d",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "corrigidas_30d",
+              "displayName": "corrigidas_30d",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mttr_dias_30d",
+              "displayName": "mttr_dias_30d",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ritmo_liquido_dia",
+              "displayName": "ritmo_liquido_dia",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "projecao_zerar",
+              "displayName": "projecao_zerar",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "meta_data",
+              "displayName": "meta_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "hosts_com_vuln",
+              "displayName": "hosts_com_vuln",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "origem",
+              "displayName": "origem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "id": "fe51ecc1-59fe-43b4-af13-106fd3cb0214",
+      "name": "Sheets – snapshot_diario",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2032,
+        -1408
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Linhas para a aba \"por_host\" (somente no modo diário)\n// \"chave\" = data|host: usada no Append or Update para não duplicar no mesmo dia\nconst r = $input.first().json;\nif (r.modo !== 'diario') return [];\nreturn r.hosts.map((h) => ({ json: { chave: `${h.data}|${h.host}`, ...h } }));\n"
+      },
+      "id": "5abbf4a5-4344-433e-ad8c-023254e6d7bf",
+      "name": "Linhas por host",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        -1024
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "<ID>",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "por_host",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "chave"
+          ],
+          "schema": [
+            {
+              "id": "chave",
+              "displayName": "chave",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "data",
+              "displayName": "data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "host",
+              "displayName": "host",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ip",
+              "displayName": "ip",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ambiente",
+              "displayName": "ambiente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "frente",
+              "displayName": "frente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "total_aberto",
+              "displayName": "total_aberto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sev5",
+              "displayName": "sev5",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sev4",
+              "displayName": "sev4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mais_antiga_dias",
+              "displayName": "mais_antiga_dias",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "so",
+              "displayName": "so",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "757b4ddd-2d31-4305-93e1-6c2c3a9523ca",
+      "name": "Sheets – por_host",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2032,
+        -1024
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mensagem para o Google Chat\n// Envia só no modo diário, com webhook configurado e conforme a frequência do Config:\n//   diario  -> todo dia | semanal -> segundas-feiras | mensal -> dia 1\nconst r = $input.first().json;\nconst cfg = $('Config').first().json;\nconst webhook = String(cfg.google_chat_webhook || '').trim();\nif (r.modo !== 'diario' || !webhook.startsWith('https://')) return [];\n\nconst frequencia = String(cfg.chat_frequencia || 'semanal').toLowerCase();\nconst hoje = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));\nif (frequencia === 'semanal' && hoje.getDay() !== 1) return [];\nif (frequencia === 'mensal' && hoje.getDate() !== 1) return [];\n\nreturn [{ json: { webhook, text: r.mensagem } }];\n"
+      },
+      "id": "c6254537-6c0f-4105-aeb3-3b52d25ca42f",
+      "name": "Mensagem Chat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        -832
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.webhook }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {}
+      },
+      "id": "33e16d49-e79c-49d4-bee3-76d60879f58a",
+      "name": "Google Chat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2032,
+        -832
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Abas que o workflow usa na planilha (criadas se não existirem)\nreturn [{ json: { aba: 'snapshot_diario' } }, { json: { aba: 'por_host' } }];\n"
+      },
+      "id": "d081e64a-ea81-45fc-b955-fdef256b842a",
+      "name": "Abas da planilha",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        -1024
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.planilha_id }}"
+        },
+        "title": "={{ $json.aba }}",
+        "options": {}
+      },
+      "id": "10e8eb72-7b72-426e-9e3a-60564f1f1134",
+      "name": "Sheets – criar abas (se faltar)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        -1024
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "notes": "Se a aba já existir, o erro é ignorado (continua o fluxo).",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_vulns_snapshot"
+        },
+        "returnAll": true
+      },
+      "id": "f3783b76-977d-4c18-a7f6-f38b41942f72",
+      "name": "Histórico (Data table)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1360,
+        -1024
+      ],
+      "alwaysOutputData": true,
+      "notes": "Lê o contador (qualys_vulns_snapshot) para os comparativos semana/mês/início."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Só as colunas da Data table qualys_vulns_snapshot (uma linha por dia)\nreturn $input.all().map((i) => {\n  const r = i.json;\n  return {\n    json: {\n      data: r.data,\n      total_aberto: r.total_aberto,\n      sev5: r.sev5,\n      sev4: r.sev4,\n      linux: r.linux,\n      windows: r.windows,\n      producao: r.producao,\n      nao_producao: r.nao_producao,\n      novas_24h: r.novas_24h,\n      corrigidas_24h: r.corrigidas_24h,\n      origem: r.origem,\n    },\n  };\n});\n"
+      },
+      "id": "4c2b1d2c-0104-4120-a27b-363109a841dc",
+      "name": "Campos do contador",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2032,
+        -1216
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_vulns_snapshot"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "data",
+              "keyValue": "={{ $json.data }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "9c172b84-298a-4929-af47-1db673dd8c08",
+      "name": "Data table – gravar contador",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2256,
+        -1216
+      ],
+      "notes": "Uma linha por dia (upsert pela coluna data)."
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "914ffff4-eaef-4bc5-b607-25d38659135f",
+      "name": "Diário 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -656,
+        -1120
+      ]
+    }
+  ],
+  "connections": {
+    "Modo diário": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backfill histórico (rodar 1x)": {
+      "main": [
+        [
+          {
+            "node": "Modo backfill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modo backfill": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Abas da planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultas": {
+      "main": [
+        [
+          {
+            "node": "Qualys – detecções (CSV)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qualys – detecções (CSV)": {
+      "main": [
+        [
+          {
+            "node": "Normalizar detecções",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar detecções": {
+      "main": [
+        [
+          {
+            "node": "Qualys – KnowledgeBase (categorias)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qualys – KnowledgeBase (categorias)": {
+      "main": [
+        [
+          {
+            "node": "Histórico (Data table)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular métricas": {
+      "main": [
+        [
+          {
+            "node": "Linhas snapshot",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Linhas por host",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mensagem Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas snapshot": {
+      "main": [
+        [
+          {
+            "node": "Sheets – snapshot_diario",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Campos do contador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas por host": {
+      "main": [
+        [
+          {
+            "node": "Sheets – por_host",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensagem Chat": {
+      "main": [
+        [
+          {
+            "node": "Google Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Abas da planilha": {
+      "main": [
+        [
+          {
+            "node": "Sheets – criar abas (se faltar)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets – criar abas (se faltar)": {
+      "main": [
+        [
+          {
+            "node": "Consultas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico (Data table)": {
+      "main": [
+        [
+          {
+            "node": "Calcular métricas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Campos do contador": {
+      "main": [
+        [
+          {
+            "node": "Data table – gravar contador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Diário 09:00": {
+      "main": [
+        [
+          {
+            "node": "Modo diário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

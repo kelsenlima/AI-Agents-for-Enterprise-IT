@@ -1,0 +1,1501 @@
+{
+  "name": "Qualys Pulse – Coleta",
+  "nodes": [
+    {
+      "name": "Diário 09:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "4039aa34-4ccb-442f-a0dc-91331be83a83",
+      "position": [
+        -700,
+        -200
+      ]
+    },
+    {
+      "name": "Executado pelo agente Qualys Pulse",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "c5aba6ba-a840-4870-8ccb-9894c88277af",
+      "position": [
+        -700,
+        0
+      ]
+    },
+    {
+      "name": "Executar manualmente",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "b65c3d4f-e94f-4dab-986d-425c19c88d2a",
+      "position": [
+        -700,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-modo",
+              "name": "modo",
+              "value": "diario",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "41c948c5-5a1f-42ed-b235-0ace218e1fb9",
+      "name": "Modo diário",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-tags_prod",
+              "name": "tags_prod",
+              "value": "DEB-PROD,RHEL-PROD,SRV-PROD-WIN",
+              "type": "string"
+            },
+            {
+              "id": "a-tags_nprod",
+              "name": "tags_nprod",
+              "value": "DEB-NPROD,SRV-NPROD-WIN",
+              "type": "string"
+            },
+            {
+              "id": "a-categorias_excluidas",
+              "name": "categorias_excluidas",
+              "value": "SCA",
+              "type": "string"
+            },
+            {
+              "id": "a-meta_data",
+              "name": "meta_data",
+              "value": "2027-01-01",
+              "type": "string"
+            },
+            {
+              "id": "a-backfill_dias",
+              "name": "backfill_dias",
+              "value": 180,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "922a9cd2-b6bf-4aa4-af36-ed01bbcfb2d1",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -260,
+        0
+      ],
+      "notes": "Parâmetros do workflow. Ajuste planilha_id, meta_data e google_chat_webhook."
+    },
+    {
+      "parameters": {
+        "jsCode": "// =====================================================================\n// Consultas ao Qualys: uma por ambiente (a API em CSV não devolve as tags,\n// então o ambiente é definido pela consulta que trouxe o host).\n// =====================================================================\nconst cfg = $('Config').first().json;\nreturn [\n  { json: { ambiente: 'producao', tags: cfg.tags_prod } },\n  { json: { ambiente: 'nao-producao', tags: cfg.tags_nprod } },\n];\n"
+      },
+      "id": "85a6b0ee-9bbc-42e4-a1a2-f5bd7f2cdea0",
+      "name": "Consultas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -40,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://qualysapi.<POD>.apps.qualys.com/api/4.0/fo/asset/host/vm/detection/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Requested-With",
+              "value": "n8n-metricas-vulns"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "action",
+              "value": "list"
+            },
+            {
+              "name": "show_igs",
+              "value": "0"
+            },
+            {
+              "name": "severities",
+              "value": "1-5"
+            },
+            {
+              "name": "status",
+              "value": "New,Active,Re-Opened,Fixed"
+            },
+            {
+              "name": "show_results",
+              "value": "0"
+            },
+            {
+              "name": "use_tags",
+              "value": "1"
+            },
+            {
+              "name": "tag_set_by",
+              "value": "name"
+            },
+            {
+              "name": "tag_include_selector",
+              "value": "any"
+            },
+            {
+              "name": "tag_set_include",
+              "value": "={{ $json.tags }}"
+            },
+            {
+              "name": "truncation_limit",
+              "value": "0"
+            },
+            {
+              "name": "output_format",
+              "value": "CSV_NO_METADATA"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 600000
+        }
+      },
+      "id": "f16cd469-4e0e-46f8-89a1-60ff1ddee9c2",
+      "name": "Qualys – detecções (CSV)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        180,
+        0
+      ],
+      "notes": "Credencial: Qualys API (VMDR) — usuário svc_devsecops (aper6sd).",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// =====================================================================\n// Normalizar detecções do Qualys (Host Detection API, CSV_NO_METADATA)\n// Entrada : 1 item por ambiente, com o CSV em \"data\" (mesma ordem do nó Consultas)\n// Saída   : 1 item { deteccoes: [...], ids: \"qid1,qid2,...\", total_hosts }\n// Corrigidas antigas são descartadas aqui para economizar memória.\n// =====================================================================\nconst cfg = $('Config').first().json;\nconst consultas = $('Consultas').all();\nconst respostas = $input.all();\n\nconst DIA = <ID>;\nconst agora = Date.now();\nconst modo = String(cfg.modo || 'diario');\nconst janelaDias = modo === 'backfill' ? Number(cfg.backfill_dias || 180) + 1 : 31;\nconst limiteFixed = agora - janelaDias * DIA;\nconst ABERTOS = ['New', 'Active', 'Re-Opened'];\n\n// Parser de CSV (aspas, \"\" escapado, campos vazios sem aspas, CRLF)\nfunction parseCsv(texto) {\n  const linhas = [];\n  let campo = '';\n  let linha = [];\n  let aspas = false;\n  for (let i = 0; i < texto.length; i++) {\n    const c = texto[i];\n    if (aspas) {\n      if (c === '\"') {\n        if (texto[i + 1] === '\"') { campo += '\"'; i++; } else aspas = false;\n      } else campo += c;\n    } else if (c === '\"') aspas = true;\n    else if (c === ',') { linha.push(campo); campo = ''; }\n    else if (c === '\\n') { linha.push(campo); linhas.push(linha); linha = []; campo = ''; }\n    else if (c !== '\\r') campo += c;\n  }\n  if (campo !== '' || linha.length) { linha.push(campo); linhas.push(linha); }\n  return linhas;\n}\n\nconst deteccoes = [];\nconst vistos = new Set();\nconst qids = new Set();\nconst hosts = new Set();\n\nrespostas.forEach((item, i) => {\n  const ambiente = consultas[i] ? consultas[i].json.ambiente : 'desconhecido';\n  const texto = String(item.json.data || '').trim();\n  if (!texto) return; // nenhum host com essas tags\n  if (texto.startsWith('<')) {\n    throw new Error(`Qualys retornou XML em vez de CSV (${ambiente}): ` + texto.slice(0, 600));\n  }\n  const linhas = parseCsv(texto);\n  const cab = linhas.shift() || [];\n  const col = (nome) => {\n    const idx = cab.indexOf(nome);\n    if (idx < 0) throw new Error(`Coluna \"${nome}\" não encontrada no CSV do Qualys. Colunas: ${cab.join(' | ')}`);\n    return idx;\n  };\n  const c = {\n    hostId: col('Host ID'),\n    ip: col('IP Address'),\n    so: col('Operating System'),\n    dns: col('DNS Name'),\n    netbios: col('Netbios Name'),\n    qid: col('QID'),\n    tipo: col('Type'),\n    status: col('Status'),\n    sev: col('Severity'),\n    first: col('First Found Datetime'),\n    last: col('Last Found Datetime'),\n    fixed: col('Last Fixed Datetime'),\n  };\n\n  for (const l of linhas) {\n    if (l.length < cab.length) continue;\n    const status = l[c.status];\n    const lastFixed = l[c.fixed];\n    // Fica só o que está aberto ou foi corrigido dentro da janela\n    if (!ABERTOS.includes(status)) {\n      if (status !== 'Fixed' || !lastFixed || Date.parse(lastFixed) < limiteFixed) continue;\n    }\n    const chave = l[c.hostId] + '|' + l[c.qid];\n    if (vistos.has(chave)) continue;\n    vistos.add(chave);\n\n    const so = l[c.so];\n    // DNS vira nome curto; sem DNS usa NetBIOS ou o IP completo\n    const nome = l[c.dns] ? l[c.dns].split('.')[0] : (l[c.netbios] || l[c.ip] || '');\n    hosts.add(l[c.hostId]);\n    qids.add(l[c.qid]);\n    deteccoes.push({\n      host: nome,\n      ip: l[c.ip],\n      so,\n      ambiente,\n      frente: /windows/i.test(so) ? 'windows' : 'linux',\n      qid: l[c.qid],\n      severidade: Number(l[c.sev]),\n      status,\n      tipo: l[c.tipo],\n      first_found: l[c.first],\n      last_found: l[c.last],\n      last_fixed: lastFixed,\n    });\n  }\n});\n\nreturn [{ json: { deteccoes, ids: [...qids].join(','), total_hosts: hosts.size } }];\n"
+      },
+      "id": "9498db9e-e681-4958-8136-bd209b473a04",
+      "name": "Normalizar detecções",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "name": "Lotes de QIDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Detalhe completo (solução, CVE, exploit) só para os QIDs sev 4 e 5 abertos,\n// em lotes pequenos para respeitar o limite da API do Qualys\nconst ABERTOS = ['New', 'Active', 'Re-Opened'];\nconst dets = $('Normalizar detecções').first().json.deteccoes || [];\nconst ids = [...new Set(dets.filter(d => ABERTOS.includes(d.status) && Number(d.severidade) >= 4).map(d => String(d.qid)))];\nconst TAM = 100;\nconst lotes = [];\nfor (let i = 0; i < ids.length; i += TAM) {\n  lotes.push({ json: { ids: ids.slice(i, i + TAM).join(','), lote: lotes.length + 1 } });\n}\nreturn lotes;"
+      },
+      "id": "70569ba5-bb2e-4206-bb79-8ef42a9ff007",
+      "position": [
+        620,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://qualysapi.<POD>.apps.qualys.com/api/2.0/fo/knowledge_base/vuln/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Requested-With",
+              "value": "n8n-metricas-vulns"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "action",
+              "value": "list"
+            },
+            {
+              "name": "details",
+              "value": "All"
+            },
+            {
+              "name": "ids",
+              "value": "={{ $json.ids }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 600000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 15000
+            }
+          }
+        }
+      },
+      "id": "eca62812-833d-4a93-9fcb-8c53993e9352",
+      "name": "Qualys – KnowledgeBase (detalhes)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        0
+      ],
+      "notes": "Credencial: Qualys API (VMDR) — usuário svc_devsecops (aper6sd).",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "name": "Pulse – processar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// ======================================================================\n// Qualys Pulse – consolida detecções (sev 1 a 5) + KnowledgeBase\n// Saída: 1 item com resumo e as linhas de cada Data table\n// ======================================================================\nconst cfg = $('Config').first().json;\nconst norm = $('Normalizar detecções').first().json;\nconst kbBasico = $('Qualys – KnowledgeBase (básico)').all();\nconst kbDetalhe = $('Qualys – KnowledgeBase (detalhes)').all();\n\nconst DIA = <ID>;\nconst agora = Date.now();\nconst hoje = $now.setZone('America/Sao_Paulo').toFormat('yyyy-MM-dd');\nconst ABERTOS = ['New', 'Active', 'Re-Opened'];\n// SLA de correção em dias por severidade (ajuste conforme a política interna)\nconst SLA = { 5: 15, 4: 30, 3: 60, 2: 90, 1: 180 };\nconst AMBIENTES = ['producao', 'nao-producao'];\nconst FRENTES = ['linux', 'windows'];\nconst excluidas = String(cfg.categorias_excluidas || '').split(',').map(s => s.trim()).filter(Boolean);\n\nfunction limpar(s) {\n  return String(s || '')\n    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n    .replace(/<br\\s*\\/?>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/&amp;/g, '&')\n    .replace(/[ \\t]+/g, ' ')\n    .replace(/\\n\\s*\\n+/g, '\\n')\n    .trim();\n}\nfunction tag(xml, nome) {\n  const m = xml.match(new RegExp('<' + nome + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + nome + '>'));\n  return m ? limpar(m[1]) : '';\n}\nfunction bloco(xml, nome) {\n  const m = xml.match(new RegExp('<' + nome + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + nome + '>'));\n  return m ? m[1] : '';\n}\n\n// ---------- KnowledgeBase ----------\nconst kb = {};\nconst errosKb = [];\nconst detalhados = new Set();\nfor (const [origemKb, itens] of [['basico', kbBasico], ['detalhe', kbDetalhe]]) for (const it of itens) {\n  if (it.json.error) { errosKb.push(String(it.json.error.message || it.json.error).slice(0, 300)); continue; }\n  const xml = Object.values(it.json).find(v => typeof v === 'string' && v.includes('<VULN')) || '';\n  if (xml.trim().startsWith('<') && !xml.includes('<VULN>') && xml.includes('<CODE>')) {\n    if (origemKb === 'basico') throw new Error('KnowledgeBase (básico) retornou erro: ' + xml.slice(0, 400));\n    errosKb.push(xml.slice(0, 300));\n    continue;\n  }\n  for (const pedaco of xml.split('<VULN>').slice(1)) {\n    const b = pedaco.split('</VULN>')[0];\n    const qid = tag(b, 'QID');\n    if (!qid) continue;\n    const cves = [...bloco(b, 'CVE_LIST').matchAll(/<ID>([\\s\\S]*?)<\\/ID>/g)].map(m => limpar(m[1]));\n    const ti = [...bloco(b, 'THREAT_INTELLIGENCE').matchAll(/<THREAT_INTEL[^>]*>([\\s\\S]*?)<\\/THREAT_INTEL>/g)].map(m => limpar(m[1]));\n    const novo = {\n      qid,\n      titulo: tag(b, 'TITLE').slice(0, 300),\n      severidade: Number(tag(b, 'SEVERITY_LEVEL')) || 0,\n      categoria: tag(b, 'CATEGORY'),\n      cves: cves.slice(0, 20).join(', '),\n      cvss_v3: Number(tag(bloco(b, 'CVSS_V3'), 'BASE')) || 0,\n      com_patch: tag(b, 'PATCHABLE') === '1',\n      exploit: ti.join(', '),\n      solucao: tag(b, 'SOLUTION').slice(0, 1500),\n    };\n    const ant = kb[qid] || { qid, titulo: '', severidade: 0, categoria: '', cves: '', cvss_v3: 0, com_patch: false, exploit: '', solucao: '' };\n    const preenchidos = Object.fromEntries(Object.entries(novo).filter(([, v]) => v !== '' && v !== 0 && v !== false));\n    kb[qid] = { ...ant, ...preenchidos, com_patch: novo.com_patch || ant.com_patch };\n    if (origemKb === 'detalhe') detalhados.add(qid);\n  }\n}\n// ---------- CISA KEV (catálogo oficial de exploração confirmada) ----------\nlet kevFeed = [];\ntry { kevFeed = ($('CISA KEV (feed oficial)').first().json.vulnerabilities) || []; } catch (e) { kevFeed = []; }\nconst kevMap = {};\nfor (const v of kevFeed) if (v && v.cveID) kevMap[String(v.cveID).toUpperCase()] = v;\nconst kevPorQid = {};\nfor (const k of Object.values(kb)) {\n  const cves = String(k.cves || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);\n  const hits = cves.filter(cv => kevMap[cv]);\n  if (hits.length) {\n    kevPorQid[k.qid] = hits;\n    if (!/CISA_KEV/.test(k.exploit || '')) k.exploit = (k.exploit ? k.exploit + ', ' : '') + 'CISA_KEV';\n  }\n}\n\nconst excluir = (qid) => {\n  const k = kb[qid];\n  if (!k || !k.categoria) return false;\n  return excluidas.some(e => new RegExp('\\\\b' + e.replace(/[.*+?^()|[\\]\\\\]/g, '\\\\$&') + '\\\\b', 'i').test(k.categoria));\n};\nconst temExploit = (k) => /exploit|active_attack|ransomware|cisa|malware|wormable/i.test((k && k.exploit) || '');\nconst ts = (s) => { const t = Date.parse(s); return isNaN(t) ? null : t; };\n\n// ---------- Agregações ----------\nconst diario = {};\nfor (const a of AMBIENTES) for (const f of FRENTES) for (let s = 1; s <= 5; s++) {\n  diario[a + '|' + f + '|' + s] = { data: hoje, ambiente: a, frente: f, severidade: s, abertos: 0, novas_24h: 0, corrigidas_24h: 0, reabertas: 0, hosts: new Set(), somaIdade: 0, acima_sla: 0, com_patch: 0, com_exploit: 0 };\n}\nconst hostDia = {};\nconst linhasDet = [];\n\nfor (const d of (norm.deteccoes || [])) {\n  if (excluir(String(d.qid))) continue;\n  const sev = Number(d.severidade) || 0;\n  if (sev < 1 || sev > 5) continue;\n  const aberto = ABERTOS.includes(d.status);\n  const ff = ts(d.first_found);\n  const lf = ts(d.last_fixed);\n  const idade = ff ? Math.floor((agora - ff) / DIA) : 0;\n  const acima = aberto && idade > SLA[sev];\n  const k = kb[String(d.qid)] || {};\n  const host = d.host || d.ip;\n  const ck = d.ambiente + '|' + d.frente + '|' + sev;\n  const g = diario[ck] || (diario[ck] = { data: hoje, ambiente: d.ambiente, frente: d.frente, severidade: sev, abertos: 0, novas_24h: 0, corrigidas_24h: 0, reabertas: 0, hosts: new Set(), somaIdade: 0, acima_sla: 0, com_patch: 0, com_exploit: 0 });\n  const h = hostDia[host] || (hostDia[host] = { data: hoje, host, so: d.so, frente: d.frente, ambiente: d.ambiente, sev1: 0, sev2: 0, sev3: 0, sev4: 0, sev5: 0, total: 0, corrigidas_24h: 0 });\n\n  if (aberto) {\n    g.abertos++;\n    g.hosts.add(host);\n    g.somaIdade += idade;\n    if (acima) g.acima_sla++;\n    if (k.com_patch) g.com_patch++;\n    if (temExploit(k)) g.com_exploit++;\n    if (d.status === 'Re-Opened') g.reabertas++;\n    if (ff && agora - ff <= DIA) g.novas_24h++;\n    h['sev' + sev]++;\n    h.total++;\n  } else if (d.status === 'Fixed' && lf && agora - lf <= DIA) {\n    g.corrigidas_24h++;\n    h.corrigidas_24h++;\n  }\n\n  if (aberto || (lf && agora - lf <= 30 * DIA)) {\n    linhasDet.push({\n      data_coleta: hoje, host, ip: d.ip, so: d.so, frente: d.frente, ambiente: d.ambiente,\n      qid: String(d.qid), severidade: sev, status: d.status, tipo: d.tipo || '',\n      first_found: d.first_found || '', last_found: d.last_found || '', last_fixed: d.last_fixed || '',\n      idade_dias: aberto ? idade : 0, acima_sla: acima,\n    });\n  }\n}\n\nconst linhasDiario = Object.values(diario).map(g => ({\n  data: g.data, ambiente: g.ambiente, frente: g.frente, severidade: g.severidade,\n  abertos: g.abertos, novas_24h: g.novas_24h, corrigidas_24h: g.corrigidas_24h, reabertas: g.reabertas,\n  hosts_afetados: g.hosts.size, idade_media_dias: g.abertos ? Math.round(g.somaIdade / g.abertos) : 0,\n  acima_sla: g.acima_sla, com_patch: g.com_patch, com_exploit: g.com_exploit,\n}));\nconst usados = new Set(linhasDet.map(l => l.qid));\nconst linhasKb = Object.values(kb).filter(k => usados.has(k.qid)).map(k => ({ ...k, atualizado_em: hoje }));\n\n// ---------- Top ações (sev 4 e 5 abertas, agrupadas por QID) ----------\n// score = detecções x peso da severidade x peso de exploit x peso de produção\nconst grupos = {};\nfor (const l of linhasDet) {\n  if (l.severidade < 4 || !ABERTOS.includes(l.status)) continue;\n  const g = grupos[l.qid] || (grupos[l.qid] = { qid: l.qid, severidade: l.severidade, deteccoes: 0, hosts: new Set(), prod: new Set(), idadeMax: 0, acima: 0 });\n  g.deteccoes++;\n  g.hosts.add(l.host);\n  if (l.ambiente === 'producao') g.prod.add(l.host);\n  g.idadeMax = Math.max(g.idadeMax, l.idade_dias);\n  if (l.acima_sla) g.acima++;\n}\nconst linhasTop = Object.values(grupos).map(g => {\n  const k = kb[g.qid] || {};\n  const exp = temExploit(k);\n  const score = g.deteccoes * (g.severidade === 5 ? 3 : 1) * (exp ? 2 : 1) * (g.prod.size ? 1.5 : 1);\n  return {\n    data: hoje, qid: g.qid, titulo: k.titulo || '', severidade: g.severidade, deteccoes: g.deteccoes,\n    hosts: g.hosts.size, hosts_producao: g.prod.size, idade_max_dias: g.idadeMax, acima_sla: g.acima,\n    com_patch: !!k.com_patch, exploit: k.exploit || '', cves: (k.cves || '').slice(0, 300),\n    hosts_exemplo: [...g.hosts].slice(0, 8).join(', '), solucao: (k.solucao || '').slice(0, 700),\n    score: Math.round(score * 10) / 10,\n  };\n}).sort((a, b) => b.score - a.score).slice(0, 40).map((r, i) => ({ rank: i + 1, ...r }));\n\n// ---------- Exceções formais e KPIs estratégicos ----------\n// Exceção vale se status = aprovada (ou proposta, contada à parte) e não venceu.\n// host_padrao e titulo_contem são expressões regulares (sem diferenciar maiúsculas); '*' = qualquer.\nconst excecoes = $('DT – exceções (ler)').all().map(i => i.json)\n  .filter(e => e && e.status && ['aprovada', 'proposta'].includes(String(e.status).toLowerCase()))\n  .filter(e => !e.valido_ate || String(e.valido_ate).slice(0, 10) >= hoje);\nconst casa = (padrao, texto) => {\n  const pd = String(padrao || '').trim();\n  if (!pd || pd === '*') return true;\n  try { return new RegExp(pd, 'i').test(String(texto || '')); } catch (e) { return String(texto || '').toLowerCase().includes(pd.toLowerCase()); }\n};\nfunction excecaoDe(l) {\n  const k = kb[l.qid] || {};\n  for (const e of excecoes) {\n    const q = String(e.qid || '*').trim();\n    if (q !== '*' && q !== l.qid) continue;\n    if (!casa(e.host_padrao, l.host)) continue;\n    if (!casa(e.titulo_contem, k.titulo)) continue;\n    return String(e.status).toLowerCase();\n  }\n  return null;\n}\n// Peso de risco por detecção: sev 5 = 3, sev 4 = 1; exploit x2; produção x1,5\nconst peso = (l) => (l.severidade === 5 ? 3 : 1) * (temExploit(kb[l.qid]) ? 2 : 1) * (l.ambiente === 'producao' ? 1.5 : 1);\nconst kpi = { data: hoje, abertos_sev4_5: 0, acionavel_infra: 0, sem_patch: 0, excecao_aprovada: 0, excecao_proposta: 0, indice_exposicao: 0, indice_exposicao_acionavel: 0, acima_sla_sev4_5: 0, com_exploit_sev4_5: 0 };\nconst ultimoScan = {};\nconst tempos = { 4: [], 5: [] };\nfor (const l of linhasDet) {\n  const aberto = ABERTOS.includes(l.status);\n  const lfound = ts(l.last_found);\n  if (aberto && lfound) ultimoScan[l.host] = Math.max(ultimoScan[l.host] || 0, lfound);\n  if (l.severidade < 4) continue;\n  if (!aberto) {\n    const ff = ts(l.first_found), lf = ts(l.last_fixed);\n    if (ff && lf && lf >= ff) tempos[l.severidade].push((lf - ff) / DIA);\n    continue;\n  }\n  kpi.abertos_sev4_5++;\n  const p = peso(l);\n  kpi.indice_exposicao += p;\n  if (l.acima_sla) kpi.acima_sla_sev4_5++;\n  if (temExploit(kb[l.qid])) kpi.com_exploit_sev4_5++;\n  const ex = excecaoDe(l);\n  if (ex === 'aprovada') kpi.excecao_aprovada++;\n  else if (ex === 'proposta') kpi.excecao_proposta++;\n  else if (!(kb[l.qid] || {}).com_patch) kpi.sem_patch++;\n  else { kpi.acionavel_infra++; kpi.indice_exposicao_acionavel += p; }\n}\nconst media = (a) => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : 0;\nconst d45 = linhasDiario.filter(r => r.severidade >= 4);\nconst fimMeta = Date.parse(String(cfg.meta_data || '2027-01-01') + 'T00:00:00-03:00');\nObject.assign(kpi, {\n  indice_exposicao: Math.round(kpi.indice_exposicao),\n  indice_exposicao_acionavel: Math.round(kpi.indice_exposicao_acionavel),\n  pct_dentro_sla_sev4_5: kpi.abertos_sev4_5 ? Math.round((1 - kpi.acima_sla_sev4_5 / kpi.abertos_sev4_5) * 1000) / 10 : 100,\n  novas_24h_sev4_5: d45.reduce((a, r) => a + r.novas_24h, 0),\n  corrigidas_24h_sev4_5: d45.reduce((a, r) => a + r.corrigidas_24h, 0),\n  reabertas_sev4_5: d45.reduce((a, r) => a + r.reabertas, 0),\n  mttr_dias_sev5: media(tempos[5]),\n  mttr_dias_sev4: media(tempos[4]),\n  amostra_mttr: tempos[4].length + tempos[5].length,\n  hosts_sem_scan_7d: Object.values(ultimoScan).filter(t => agora - t > 7 * DIA).length,\n  dias_para_meta: Math.max(0, Math.ceil((fimMeta - agora) / DIA)),\n});\nkpi.ritmo_necessario_dia = kpi.dias_para_meta ? Math.round(kpi.acionavel_infra / kpi.dias_para_meta * 10) / 10 : kpi.acionavel_infra;\n\n// ---------- Linhas KEV (CVEs do ambiente que estão no CISA KEV) ----------\nconst kevAgg = {};\nfor (const l of linhasDet) {\n  if (!ABERTOS.includes(l.status)) continue;\n  for (const cv of (kevPorQid[l.qid] || [])) {\n    const g = kevAgg[cv] || (kevAgg[cv] = { qids: new Set(), hosts: new Set(), prod: new Set(), det: 0 });\n    g.qids.add(l.qid); g.hosts.add(l.host); if (l.ambiente === 'producao') g.prod.add(l.host); g.det++;\n  }\n}\nconst linhasKev = Object.entries(kevAgg).map(([cv, g]) => {\n  const v = kevMap[cv] || {};\n  return {\n    data: hoje, cve: cv, qids: [...g.qids].join(', '), fabricante: v.vendorProject || '', produto: v.product || '',\n    nome: String(v.vulnerabilityName || '').slice(0, 250), data_adicionado: v.dateAdded || '', data_limite: v.dueDate || '',\n    ransomware: v.knownRansomwareCampaignUse || '', acao_requerida: String(v.requiredAction || '').slice(0, 400),\n    hosts: g.hosts.size, hosts_producao: g.prod.size, deteccoes_abertas: g.det,\n  };\n}).sort((a, b) => b.hosts_producao - a.hosts_producao || b.hosts - a.hosts);\n\nconst soma = (campo, filtro) => linhasDiario.filter(filtro || (() => true)).reduce((a, r) => a + r[campo], 0);\nconst porSev = {};\nfor (let s = 5; s >= 1; s--) porSev['sev' + s] = soma('abertos', r => r.severidade === s);\n\nconst resumo = {\n  data: hoje,\n  abertos_por_severidade: porSev,\n  meta_sev4_5_abertos: porSev.sev4 + porSev.sev5,\n  meta_data: cfg.meta_data,\n  novas_24h: soma('novas_24h'),\n  corrigidas_24h: soma('corrigidas_24h'),\n  reabertas: soma('reabertas'),\n  acima_sla: soma('acima_sla'),\n  com_exploit: soma('com_exploit'),\n  hosts_com_vuln: Object.values(hostDia).filter(h => h.total > 0).length,\n  deteccoes_gravadas: linhasDet.length,\n  qids_na_kb: linhasKb.length,\n  kb_basico_qids: Object.keys(kb).length,\n  kb_detalhe_qids: detalhados.size,\n  kb_lotes: kbBasico.length + kbDetalhe.length,\n  kev_feed_itens: kevFeed.length,\n  kev_cves_no_ambiente: linhasKev.length,\n  kpi,\n  kb_lotes_com_erro: errosKb.length,\n  kb_erro_exemplo: errosKb[0] || '',\n};\n\nreturn [{ json: { resumo, linhasDiario, linhasHost: Object.values(hostDia), linhasDet, linhasKb, linhasTop, kpi, linhasKev } }];"
+      },
+      "id": "29b3938b-e4cb-430b-8b17-9cec51a16d5f",
+      "position": [
+        1060,
+        0
+      ]
+    },
+    {
+      "name": "Linhas diário",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// 20 linhas por dia: ambiente x frente x severidade\nreturn $('Pulse – processar').first().json.linhasDiario.map(j => ({ json: j }));"
+      },
+      "id": "692fed75-42e6-48fa-9593-9e56bb2d92c6",
+      "position": [
+        1280,
+        0
+      ]
+    },
+    {
+      "name": "DT – diário (upsert)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_diario"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "data",
+              "keyValue": "={{ $json.data }}"
+            },
+            {
+              "keyName": "ambiente",
+              "keyValue": "={{ $json.ambiente }}"
+            },
+            {
+              "keyName": "frente",
+              "keyValue": "={{ $json.frente }}"
+            },
+            {
+              "keyName": "severidade",
+              "keyValue": "={{ $json.severidade }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "cad053aa-0601-44dd-a059-6fd1e2b6ad04",
+      "position": [
+        1500,
+        0
+      ]
+    },
+    {
+      "name": "Linhas por host",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return $('Pulse – processar').first().json.linhasHost.map(j => ({ json: j }));"
+      },
+      "id": "b49a8e61-f45e-438f-a8ef-7acb8cfd55f0",
+      "position": [
+        1720,
+        0
+      ]
+    },
+    {
+      "name": "DT – host diário (upsert)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_host_diario"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "data",
+              "keyValue": "={{ $json.data }}"
+            },
+            {
+              "keyName": "host",
+              "keyValue": "={{ $json.host }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "b182fbd6-3c4e-4c6b-8c88-eefb27e6ea51",
+      "position": [
+        1940,
+        0
+      ]
+    },
+    {
+      "name": "Linhas KB",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return $('Pulse – processar').first().json.linhasKb.map(j => ({ json: j }));"
+      },
+      "id": "fada7703-3a29-487a-9120-f48c2b117e45",
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "name": "DT – KB (upsert)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_kb"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "qid",
+              "keyValue": "={{ $json.qid }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "b0dc3e97-0e25-4764-93e3-7d6577d56833",
+      "position": [
+        2380,
+        0
+      ]
+    },
+    {
+      "name": "Linhas detecções",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Snapshot do dia: abertas + corrigidas nos últimos 30 dias\nreturn $('Pulse – processar').first().json.linhasDet.map(j => ({ json: j }));"
+      },
+      "id": "51f6c398-a7fc-4d80-8dfe-167110098591",
+      "position": [
+        3040,
+        0
+      ]
+    },
+    {
+      "name": "DT – detecções (inserir)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_deteccoes"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "41537667-d160-4a7f-8b7a-a382441d39fb",
+      "position": [
+        3260,
+        0
+      ]
+    },
+    {
+      "name": "Data de hoje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Um único item, para a limpeza rodar uma vez só (apaga o snapshot anterior inteiro)\nreturn [{ json: { hoje: $('Pulse – processar').first().json.resumo.data } }];"
+      },
+      "id": "1d923ca0-7e19-4415-be8d-fe147a11ddbd",
+      "position": [
+        2600,
+        0
+      ]
+    },
+    {
+      "name": "DT – detecções (limpar snapshot)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_deteccoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "data_coleta",
+              "condition": "neq",
+              "keyValue": "0000-00-00"
+            }
+          ]
+        }
+      },
+      "id": "6bf614bd-9bf2-4094-81aa-2865024bf100",
+      "position": [
+        2820,
+        0
+      ]
+    },
+    {
+      "name": "Resumo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Linha de auditoria da execução (tabela qualys_pulse_execucoes)\nconst r = $('Pulse – processar').first().json.resumo;\nlet origem = 'manual';\ntry { if ($('Executado pelo agente Qualys Pulse').isExecuted) origem = 'agente'; else if ($('Diário 09:30').isExecuted) origem = 'agendado'; } catch (e) {}\nconst total = Object.values(r.abertos_por_severidade).reduce((a, b) => a + b, 0);\nreturn [{ json: {\n  data_hora: $now.setZone('America/Sao_Paulo').toFormat('yyyy-MM-dd HH:mm:ss'),\n  data: r.data,\n  origem,\n  abertos_sev4_5: r.meta_sev4_5_abertos,\n  abertos_total: total,\n  kb_basico_qids: r.kb_basico_qids,\n  kb_detalhe_qids: r.kb_detalhe_qids,\n  kb_lotes_com_erro: r.kb_lotes_com_erro,\n  kb_erro_exemplo: r.kb_erro_exemplo,\n  resumo_json: JSON.stringify(r),\n} }];"
+      },
+      "id": "98fa2b0a-589c-4bad-8b72-91c4824218a1",
+      "position": [
+        3480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://qualysapi.<POD>.apps.qualys.com/api/2.0/fo/knowledge_base/vuln/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Requested-With",
+              "value": "n8n-metricas-vulns"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "action",
+              "value": "list"
+            },
+            {
+              "name": "details",
+              "value": "Basic"
+            },
+            {
+              "name": "ids",
+              "value": "={{ $json.ids }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 600000
+        }
+      },
+      "id": "95832c5b-2161-4fc9-bf37-7b64b3d19861",
+      "name": "Qualys – KnowledgeBase (básico)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        -220
+      ],
+      "notes": "Credencial: Qualys API (VMDR) — usuário svc_devsecops (aper6sd).",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "a5e72d7e-5ba7-4d80-8856-830a477778ee",
+      "name": "DT – execuções (registrar)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3700,
+        0
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_execucoes"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "85138724-f4a1-4c53-9a55-9650669a9f2c",
+      "name": "Retorno para o agente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3920,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Resposta devolvida ao agente Qualys Pulse quando ele executa este workflow\nreturn [{ json: $('Pulse – processar').first().json.resumo }];"
+      }
+    },
+    {
+      "id": "46313527-c8e5-4ad6-bcd4-1cf6ac1921e5",
+      "name": "Limpar top ações (1 item)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3480,
+        200
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { ok: true } }];"
+      }
+    },
+    {
+      "id": "841dfd41-aa79-48da-a380-4fd05f0c8700",
+      "name": "DT – top ações (limpar)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3700,
+        200
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_top_acoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "data",
+              "condition": "neq",
+              "keyValue": "0000-00-00"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "09ce41f9-3bcd-4c5f-902a-a08d84516560",
+      "name": "Linhas top ações",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3920,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// 40 ações de maior impacto para sev 4 e 5\nreturn $('Pulse – processar').first().json.linhasTop.map(j => ({ json: j }));"
+      }
+    },
+    {
+      "id": "3d8b4aff-a2cf-463d-bf2f-fb307f385f86",
+      "name": "DT – top ações (inserir)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4140,
+        200
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_top_acoes"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Antes das exceções (1 item)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        950,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Garante uma única leitura da tabela de exceções\nreturn [{ json: { ok: true } }];"
+      },
+      "id": "f2896e8c-f34b-4671-9704-6a7fa0fcaf4d"
+    },
+    {
+      "name": "DT – exceções (ler)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1060,
+        200
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_excecoes"
+        },
+        "returnAll": true
+      },
+      "id": "440beb72-809c-45d4-af57-3531f5de0c35"
+    },
+    {
+      "name": "Linhas KPI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4360,
+        200
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: $('Pulse – processar').first().json.kpi }];"
+      },
+      "id": "c1f7b7d1-ccca-4ac9-a447-b1d710088f07"
+    },
+    {
+      "name": "DT – KPIs (upsert)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4580,
+        200
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_kpis"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "data",
+              "keyValue": "={{ $json.data }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "e8c6a20b-2148-4e2d-969d-ee010de35c7b"
+    },
+    {
+      "name": "Corte de retenção",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4800,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Mantém 400 dias de histórico diário\nconst corte = $now.setZone('America/Sao_Paulo').minus({ days: 400 }).toFormat('yyyy-MM-dd');\nreturn [{ json: { corte } }];"
+      },
+      "id": "40940d3f-a792-4966-820e-3bcd20a4aad8"
+    },
+    {
+      "name": "DT – diário (retenção)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5020,
+        200
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_diario"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "data",
+              "condition": "lt",
+              "keyValue": "={{ $json.corte }}"
+            }
+          ]
+        }
+      },
+      "id": "0e1eb284-f94f-4dc0-8b1b-9c0a365dbb5a"
+    },
+    {
+      "name": "Corte de retenção (host)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5240,
+        200
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { corte: $('Corte de retenção').first().json.corte } }];"
+      },
+      "id": "25068bba-e76e-43b2-a599-b30d1409e97b"
+    },
+    {
+      "name": "DT – host diário (retenção)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5460,
+        200
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_host_diario"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "data",
+              "condition": "lt",
+              "keyValue": "={{ $json.corte }}"
+            }
+          ]
+        }
+      },
+      "id": "f5be143f-2100-4e53-a2c6-1ebec8217e30"
+    },
+    {
+      "id": "39689912-1787-46bd-aebc-21f7b50b3108",
+      "name": "CISA KEV (feed oficial)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        400
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "62ac9f7c-bc98-417f-91fd-c5659d42d39e",
+      "name": "KEV (1 item)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5680,
+        200
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { ok: true } }];"
+      }
+    },
+    {
+      "id": "b4c04933-82a8-40f3-b516-027c8f007fc2",
+      "name": "DT – KEV (limpar)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5900,
+        200
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_kev"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "data",
+              "condition": "neq",
+              "keyValue": "0000-00-00"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e3d95e66-9404-4df2-8fbf-7ae144ff713c",
+      "name": "Linhas KEV",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6120,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// CVEs do ambiente presentes no catálogo CISA KEV\nreturn $('Pulse – processar').first().json.linhasKev.map(j => ({ json: j }));"
+      }
+    },
+    {
+      "id": "6961d632-5913-48e0-affb-e5d334189500",
+      "name": "DT – KEV (inserir)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        6340,
+        200
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "qualys_pulse_kev"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Modo diário": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Consultas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultas": {
+      "main": [
+        [
+          {
+            "node": "Qualys – detecções (CSV)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qualys – detecções (CSV)": {
+      "main": [
+        [
+          {
+            "node": "Normalizar detecções",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar detecções": {
+      "main": [
+        [
+          {
+            "node": "Qualys – KnowledgeBase (básico)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lotes de QIDs": {
+      "main": [
+        [
+          {
+            "node": "Qualys – KnowledgeBase (detalhes)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qualys – KnowledgeBase (detalhes)": {
+      "main": [
+        [
+          {
+            "node": "Antes das exceções (1 item)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pulse – processar": {
+      "main": [
+        [
+          {
+            "node": "Linhas diário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas diário": {
+      "main": [
+        [
+          {
+            "node": "DT – diário (upsert)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – diário (upsert)": {
+      "main": [
+        [
+          {
+            "node": "Linhas por host",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas por host": {
+      "main": [
+        [
+          {
+            "node": "DT – host diário (upsert)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – host diário (upsert)": {
+      "main": [
+        [
+          {
+            "node": "Linhas KB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas KB": {
+      "main": [
+        [
+          {
+            "node": "DT – KB (upsert)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – KB (upsert)": {
+      "main": [
+        [
+          {
+            "node": "Data de hoje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas detecções": {
+      "main": [
+        [
+          {
+            "node": "DT – detecções (inserir)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – detecções (inserir)": {
+      "main": [
+        [
+          {
+            "node": "Limpar top ações (1 item)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data de hoje": {
+      "main": [
+        [
+          {
+            "node": "DT – detecções (limpar snapshot)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Diário 09:30": {
+      "main": [
+        [
+          {
+            "node": "Modo diário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executado pelo agente Qualys Pulse": {
+      "main": [
+        [
+          {
+            "node": "Modo diário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executar manualmente": {
+      "main": [
+        [
+          {
+            "node": "Modo diário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qualys – KnowledgeBase (básico)": {
+      "main": [
+        [
+          {
+            "node": "Lotes de QIDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumo": {
+      "main": [
+        [
+          {
+            "node": "DT – execuções (registrar)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – execuções (registrar)": {
+      "main": [
+        [
+          {
+            "node": "Retorno para o agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – detecções (limpar snapshot)": {
+      "main": [
+        [
+          {
+            "node": "Linhas detecções",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpar top ações (1 item)": {
+      "main": [
+        [
+          {
+            "node": "DT – top ações (limpar)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – top ações (limpar)": {
+      "main": [
+        [
+          {
+            "node": "Linhas top ações",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas top ações": {
+      "main": [
+        [
+          {
+            "node": "DT – top ações (inserir)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – top ações (inserir)": {
+      "main": [
+        [
+          {
+            "node": "Linhas KPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Antes das exceções (1 item)": {
+      "main": [
+        [
+          {
+            "node": "CISA KEV (feed oficial)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – exceções (ler)": {
+      "main": [
+        [
+          {
+            "node": "Pulse – processar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas KPI": {
+      "main": [
+        [
+          {
+            "node": "DT – KPIs (upsert)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – KPIs (upsert)": {
+      "main": [
+        [
+          {
+            "node": "Corte de retenção",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Corte de retenção": {
+      "main": [
+        [
+          {
+            "node": "DT – diário (retenção)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – diário (retenção)": {
+      "main": [
+        [
+          {
+            "node": "Corte de retenção (host)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Corte de retenção (host)": {
+      "main": [
+        [
+          {
+            "node": "DT – host diário (retenção)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – host diário (retenção)": {
+      "main": [
+        [
+          {
+            "node": "KEV (1 item)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CISA KEV (feed oficial)": {
+      "main": [
+        [
+          {
+            "node": "DT – exceções (ler)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "KEV (1 item)": {
+      "main": [
+        [
+          {
+            "node": "DT – KEV (limpar)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – KEV (limpar)": {
+      "main": [
+        [
+          {
+            "node": "Linhas KEV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas KEV": {
+      "main": [
+        [
+          {
+            "node": "DT – KEV (inserir)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DT – KEV (inserir)": {
+      "main": [
+        [
+          {
+            "node": "Resumo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
