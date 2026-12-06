@@ -1,0 +1,833 @@
+{
+  "name": "Meraki Pulse | Logs e tráfego",
+  "nodes": [
+    {
+      "id": "175b84b3-143d-496a-848f-645119fd0422",
+      "name": "Recebe consulta",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tipo_consulta",
+              "type": "string"
+            },
+            {
+              "name": "unidade",
+              "type": "string"
+            },
+            {
+              "name": "horas",
+              "type": "number"
+            },
+            {
+              "name": "tipo_produto",
+              "type": "string"
+            },
+            {
+              "name": "filtro",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f34f6fd7-04a4-40f5-9a8a-c8ac303b4c05",
+      "name": "Organização",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "org",
+              "name": "id",
+              "type": "string",
+              "value": "<ORG_ID>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "81c6ab44-9a8c-4ff7-8d29-d116db80b7a6",
+      "name": "Redes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Organização').first().json.id }}/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "dec996c8-c373-4429-8ec6-d701f3c2d719",
+      "name": "Prepara consulta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Resolve a unidade e o período da consulta\nconst e = $('Recebe consulta').first().json;\nconst tipo = String(e.tipo_consulta || 'eventos').toLowerCase().trim();\nconst horas = Math.min(Math.max(Number(e.horas) || 24, 1), 720);\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst redes = $('Redes').all().map(i => i.json);\nconst alvo = norm(e.unidade);\nlet rede = null;\nif (alvo) rede = redes.find(r => norm(r.name) === alvo) || redes.find(r => norm(r.name).includes(alvo) || alvo.includes(norm(r.name)));\nconst precisaUnidade = ['trafego_aplicacoes', 'eventos'].includes(tipo);\nif (precisaUnidade && !rede) {\n  return [{ json: { tipo, erro: 'Informe a unidade (nome da rede). Disponíveis: ' + redes.map(r => r.name).join(', ') } }];\n}\nconst produto = ['appliance', 'wireless', 'switch'].includes(norm(e.tipo_produto)) ? norm(e.tipo_produto) : 'appliance';\nreturn [{ json: { tipo, horas, timespan: horas * 3600, networkId: rede ? rede.id : '', unidade: rede ? rede.name : '', produto, filtro: String(e.filtro || ''), orgId: $('Organização').first().json.id } }];"
+      }
+    },
+    {
+      "id": "130ec7be-8305-4578-bebf-311383a14898",
+      "name": "Roteia por tipo",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 6,
+        "output": "={{ $json.erro ? 5 : Math.max(0, ['trafego_aplicacoes','eventos','seguranca','mudancas_config','top_org'].indexOf($json.tipo)) + (['trafego_aplicacoes','eventos','seguranca','mudancas_config','top_org'].includes($json.tipo) ? 0 : 5) }}"
+      }
+    },
+    {
+      "id": "ad5fa35a-a426-4930-a541-2039457b596d",
+      "name": "Tráfego por aplicação",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        -500
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Prepara consulta').first().json.networkId }}/traffic",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timespan",
+              "value": "={{ Math.max(7200, $('Prepara consulta').first().json.timespan) }}"
+            },
+            {
+              "name": "deviceType",
+              "value": "combined"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "d7800f5a-f292-46d2-91f0-326ee55ed87d",
+      "name": "Regras de shaping",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        -500
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Prepara consulta').first().json.networkId }}/appliance/trafficShaping/rules",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": false,
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "e7525060-d3ce-4652-9e51-b75cca39a101",
+      "name": "Banda configurada",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        -500
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Prepara consulta').first().json.networkId }}/appliance/trafficShaping/uplinkBandwidth",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": false,
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "0fe246af-63ab-477b-8c5d-6c17fcfde945",
+      "name": "Catálogo de aplicações",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1780,
+        -500
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Prepara consulta').first().json.networkId }}/appliance/firewall/l7FirewallRules/applicationCategories",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": false,
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "3c6c0170-58ed-4347-94fc-c94e52bca00b",
+      "name": "Eventos da rede",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        -250
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Prepara consulta').first().json.networkId }}/events",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "productType",
+              "value": "={{ $('Prepara consulta').first().json.produto }}"
+            },
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "07fcadbf-a530-49fb-9021-e9324a8bcb1d",
+      "name": "Eventos de segurança",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Prepara consulta').first().json.networkId ? 'https://api.meraki.com/api/v1/networks/' + $('Prepara consulta').first().json.networkId + '/appliance/security/events' : 'https://api.meraki.com/api/v1/organizations/' + $('Prepara consulta').first().json.orgId + '/appliance/security/events' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timespan",
+              "value": "={{ Math.min($('Prepara consulta').first().json.timespan, <ID>) }}"
+            },
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "179c6b71-6177-43e8-8cd7-872034e9e516",
+      "name": "Configuração IDS/IPS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Prepara consulta').first().json.networkId }}/appliance/security/intrusion",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": false,
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "fd4d4c22-94f5-4ab8-965f-b7175da73a56",
+      "name": "Configuração AMP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Prepara consulta').first().json.networkId }}/appliance/security/malware",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": false,
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "bb62e2d9-522c-48af-bdfc-3ad30d3036b5",
+      "name": "Mudanças de configuração",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        250
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Prepara consulta').first().json.orgId }}/configurationChanges",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timespan",
+              "value": "={{ $('Prepara consulta').first().json.timespan }}"
+            },
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "b47562e2-8435-47cd-9734-2fa110f53cef",
+      "name": "Top aplicações (org)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        500
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Prepara consulta').first().json.orgId }}/summary/top/applications/byUsage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timespan",
+              "value": "={{ Math.min($('Prepara consulta').first().json.timespan, <ID>) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "369b6fdb-0835-4cde-b612-8596bc1d7939",
+      "name": "Top clientes (org)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        500
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Prepara consulta').first().json.orgId }}/summary/top/clients/byUsage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timespan",
+              "value": "={{ Math.min($('Prepara consulta').first().json.timespan, <ID>) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "d31aea77-c135-47d4-9c34-ffb7633a45de",
+      "name": "Consolidar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// ======================================================================\n// Meraki | Logs e tráfego – consolidação (somente leitura)\n// ======================================================================\nconst p = $('Prepara consulta').first().json;\nif (p.erro) return [{ json: p }];\nconst seguro = (n) => { try { return $(n).all().map(i => i.json); } catch (e) { return []; } };\nconst corpo = (n) => { const r = seguro(n)[0] || {}; return r.error ? { erro: String(r.error.message || r.error).slice(0, 200) } : (r.body !== undefined ? r.body : r); };\nconst lim = (arr, n) => arr.length > n ? arr.slice(0, n).concat(['... +' + (arr.length - n) + ' itens']) : arr;\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();\nconst mb = (kb) => Math.round((Number(kb) || 0) / 1024 * 10) / 10;\nconst desde = Date.now() - p.horas * 3600 * 1000;\nconst filtro = norm(p.filtro);\nconst out = { tipo_consulta: p.tipo, unidade: p.unidade || 'organização', periodo_horas: p.horas, gerado_em: new Date().toISOString() };\n\nif (p.tipo === 'trafego_aplicacoes') {\n  const trafego = corpo('Tráfego por aplicação');\n  const regrasCfg = corpo('Regras de shaping');\n  const banda = corpo('Banda configurada');\n  const cats = corpo('Catálogo de aplicações');\n  if (!Array.isArray(trafego)) {\n    out.aviso = 'Não foi possível ler o tráfego por aplicação. Verifique se a análise de tráfego (Traffic analysis) está habilitada na rede: Network-wide > General > Traffic analysis. Detalhe: ' + JSON.stringify(trafego).slice(0, 200);\n  }\n  const apps = {};\n  let total = 0;\n  for (const t of (Array.isArray(trafego) ? trafego : [])) {\n    const nome = t.application || 'Desconhecido';\n    const v = (Number(t.sent) || 0) + (Number(t.recv) || 0);\n    total += v;\n    const a = apps[nome] || (apps[nome] = { aplicacao: nome, total_kb: 0, clientes: 0 });\n    a.total_kb += v; a.clientes = Math.max(a.clientes, Number(t.numClients) || 0);\n  }\n  const ranking = Object.values(apps).sort((a, b) => b.total_kb - a.total_kb);\n  // Catálogo da Meraki: nome -> id (necessário para criar regra)\n  const catalogo = {};\n  for (const c of (Array.isArray(cats.applicationCategories) ? cats.applicationCategories : [])) {\n    catalogo[norm(c.name)] = { tipo: 'applicationCategory', id: c.id, nome: c.name };\n    for (const ap of (c.applications || [])) catalogo[norm(ap.name)] = { tipo: 'application', id: ap.id, nome: ap.name, categoria: c.name };\n  }\n  const acharId = (nome) => {\n    const n = norm(nome);\n    if (catalogo[n]) return catalogo[n];\n    const k = Object.keys(catalogo).find(x => x && (n.includes(x) || x.includes(n)) && x.length > 3);\n    return k ? catalogo[k] : null;\n  };\n  const regras = Array.isArray(regrasCfg.rules) ? regrasCfg.rules : [];\n  const descRegra = (r, i) => ({\n    indice: i,\n    alvo: (r.definitions || []).map(d => d.type + ':' + (typeof d.value === 'object' ? (d.value.name || d.value.id) : d.value)).join(', '),\n    prioridade: r.priority || 'normal',\n    dscp: r.dscpTagValue === null || r.dscpTagValue === undefined ? '-' : r.dscpTagValue,\n    limite_por_cliente: r.perClientBandwidthLimits && r.perClientBandwidthLimits.settings === 'custom' ? (r.perClientBandwidthLimits.bandwidthLimits || {}) : (r.perClientBandwidthLimits ? r.perClientBandwidthLimits.settings : 'network default'),\n  });\n  const alvosRegras = regras.map(r => (r.definitions || []).map(d => norm(typeof d.value === 'object' ? (d.value.name || '') : d.value)).join(' | '));\n  const categoriaDe = (app) => { const k = acharId(app); return k ? norm(k.categoria || (k.tipo === 'applicationCategory' ? k.nome : '')) : ''; };\n  const temRegra = (app) => { const n = norm(app); const cat = categoriaDe(app); return alvosRegras.some(a => a && (a.includes(n) || (cat && a.includes(cat)) || n.split(' ').some(w => w.length > 3 && a.includes(w)))); };\n  const TEMPO_REAL = /teams|zoom|webex|meet|skype|sip|voip|rtp|voice|telefon|3cx|twilio/i;\n  const RECREATIVO = /youtube|netflix|spotify|deezer|tiktok|instagram|facebook|twitch|prime video|disney|globoplay|steam|xbox|playstation|whatsapp video/i;\n  const MASSA = /windows update|software update|apple update|icloud|dropbox|onedrive|google drive|backup|torrent|bittorrent|steam/i;\n  out.total_trafego_mb = mb(total);\n  out.top_aplicacoes = ranking.slice(0, 15).map(a => ({ aplicacao: a.aplicacao, trafego_mb: mb(a.total_kb), percentual: total ? Math.round(a.total_kb / total * 1000) / 10 : 0, clientes: a.clientes, tem_regra: temRegra(a.aplicacao) }));\n  out.regras_atuais = { regras_padrao_meraki: !!regrasCfg.defaultRulesEnabled, quantidade: regras.length, regras: regras.map(descRegra) };\n  out.regras_sem_trafego_no_periodo = regras.map((r, i) => ({ r, i })).filter(({ r }) => !(r.definitions || []).some(d => { if (['host', 'port', 'ipRange', 'localNet'].includes(d.type)) return true; const n = norm(typeof d.value === 'object' ? (d.value.name || '') : d.value); return ranking.some(a => norm(a.aplicacao).includes(n) || n.includes(norm(a.aplicacao)) || (d.type === 'applicationCategory' && categoriaDe(a.aplicacao) === n)); })).map(({ r, i }) => descRegra(r, i));\n  out.top_aplicacoes.forEach(a => { a.categoria = categoriaDe(a.aplicacao) || 'n/d'; });\n  out.banda_configurada_kbps = banda.bandwidthLimits || banda;\n  const sugestoes = [];\n  for (const a of ranking.slice(0, 25)) {\n    const pct = total ? a.total_kb / total * 100 : 0;\n    if (temRegra(a.aplicacao)) continue;\n    const id = acharId(a.aplicacao);\n    const def = id ? { type: id.tipo, value: { id: id.id, name: id.nome } } : null;\n    if (TEMPO_REAL.test(a.aplicacao)) sugestoes.push({ aplicacao: a.aplicacao, motivo: 'tempo real (voz/vídeo) sem prioridade', proposta: 'prioridade alta + DSCP 46 (EF) para voz ou 34 (AF41) para vídeo, sem limite por cliente', definicao_meraki: def });\n    else if (RECREATIVO.test(a.aplicacao) && pct >= 2) sugestoes.push({ aplicacao: a.aplicacao, motivo: 'uso recreativo com ' + Math.round(pct * 10) / 10 + '% do tráfego', proposta: 'prioridade baixa e limite por cliente (ex.: 2 Mbps down / 1 Mbps up)', definicao_meraki: def });\n    else if (MASSA.test(a.aplicacao) && pct >= 3) sugestoes.push({ aplicacao: a.aplicacao, motivo: 'tráfego em massa (atualizações/sincronização) com ' + Math.round(pct * 10) / 10 + '% do tráfego', proposta: 'prioridade baixa e limite por cliente (ex.: 5 Mbps down / 2 Mbps up) no horário comercial', definicao_meraki: def });\n  }\n  out.sugestoes_de_regra = sugestoes;\n  const quic = ranking.find(a => /quic/i.test(a.aplicacao));\n  const insights = [];\n  if (quic && total && quic.total_kb / total >= 0.1) insights.push('QUIC (UDP 443) representa ' + Math.round(quic.total_kb / total * 1000) / 10 + '% do tráfego: o MX não consegue classificar bem as aplicações dentro do QUIC, então regras de shaping, prioridade e filtro de conteúdo perdem eficácia. Boa prática Meraki: bloquear QUIC (regra L7 \"QUIC\" ou L3 UDP 443 para internet) para forçar TCP/TLS; o navegador volta sozinho para HTTPS. Executável via firewall_l7_mx com aprovação' + (acharId('QUIC') ? ' (definição Meraki: ' + JSON.stringify({ type: acharId('QUIC').tipo, value: acharId('QUIC').id }) + ')' : '') + '.');\n  const desc = ranking.find(a => /unknown|desconhecid|miscellaneous|encrypted/i.test(a.aplicacao));\n  if (desc && total && desc.total_kb / total >= 0.1) insights.push('Tráfego não identificado/criptografado alto (' + desc.aplicacao + '): considere ativar a identificação por SNI/NBAR (padrão em firmware recente) e revisar exceções.');\n  if (!regrasCfg.defaultRulesEnabled) insights.push('As regras padrão da Meraki estão desligadas: elas já priorizam voz/vídeo conhecidos; avalie ligar.');\n  out.insights = insights;\n  out.observacoes = [\n    'Regras são avaliadas de cima para baixo: a primeira que casa vence.',\n    'Limite por cliente não reduz o consumo total se houver muitos clientes; combine com prioridade baixa.',\n    'Para criar regra use solicitar_mudanca_uplink acao=regra_shaping_mx valor=adicionar com a definicao_meraki exata.'\n  ];\n} else if (p.tipo === 'eventos') {\n  const ev = corpo('Eventos da rede');\n  const lista = (Array.isArray(ev.events) ? ev.events : []).filter(x => Date.parse(x.occurredAt) >= desde).filter(x => !filtro || norm(x.type + ' ' + x.description + ' ' + x.deviceName).includes(filtro));\n  const porTipo = {};\n  for (const x of lista) { const k = x.description || x.type; porTipo[k] = (porTipo[k] || 0) + 1; }\n  const CRITICOS = /failover|uplink|vpn|dhcp|lease|down|offline|reboot|boot|loop|stp|flap|dfs|radar|auth.*fail|deauth|802\\.1x|unreachable|lost/i;\n  const criticos = lista.filter(x => CRITICOS.test(x.type + ' ' + x.description));\n  const porHora = {};\n  for (const x of criticos) { const hh = String(x.occurredAt).slice(0, 13); porHora[hh] = (porHora[hh] || 0) + 1; }\n  const picos = Object.entries(porHora).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([h, n]) => h.replace('T', ' ') + 'h UTC: ' + n + ' eventos críticos');\n  const anomalias = [];\n  const conta = (re) => lista.filter(x => re.test(x.type + ' ' + x.description)).length;\n  const nFail = conta(/failover|uplink (status )?change|wan.*(down|up)/i); if (nFail >= 4) anomalias.push('Oscilação de WAN: ' + nFail + ' eventos de troca/queda de uplink no período (link instável ou critério de troca sensível demais).');\n  const nVpn = conta(/vpn.*(connectivity|change|down)|tunnel/i); if (nVpn >= 4) anomalias.push('Túnel VPN instável: ' + nVpn + ' mudanças de conectividade.');\n  const nDhcp = conta(/no.*lease|dhcp.*(fail|no offer|exhaust)/i); if (nDhcp) anomalias.push('DHCP: ' + nDhcp + ' eventos de falha/esgotamento de leases (pool pequeno ou lease longo).');\n  const nBoot = conta(/reboot|boot|power/i); if (nBoot >= 2) anomalias.push('Reinicializações: ' + nBoot + ' eventos de boot/reboot (energia, PoE ou firmware).');\n  const nLoop = conta(/loop|stp|broadcast storm/i); if (nLoop) anomalias.push('Possível loop ou instabilidade de STP: ' + nLoop + ' eventos.');\n  const nAuth = conta(/auth.*fail|802\\.1x.*fail|radius|deauth/i); if (nAuth >= 10) anomalias.push('Falhas de autenticação Wi-Fi: ' + nAuth + ' eventos (RADIUS, senha ou cliente mal configurado).');\n  out.produto = p.produto;\n  out.total_eventos_no_periodo = lista.length;\n  out.observacao_cobertura = 'A API devolve os eventos mais recentes (até 1000 por consulta); se o total chegar perto de 1000, reduza o período ou use o filtro.';\n  out.anomalias = anomalias;\n  out.eventos_por_tipo = Object.entries(porTipo).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => k + ': ' + n);\n  out.picos_de_eventos_criticos = picos;\n  out.ultimos_eventos_criticos = lim(criticos.slice(0, 20).map(x => String(x.occurredAt).replace('T', ' ').slice(0, 19) + ' UTC | ' + (x.deviceName || '-') + ' | ' + (x.description || x.type) + (x.eventData ? ' | ' + JSON.stringify(x.eventData).slice(0, 120) : '')), 20);\n} else if (p.tipo === 'seguranca') {\n  const sec = corpo('Eventos de segurança');\n  const ids = corpo('Configuração IDS/IPS');\n  const amp = corpo('Configuração AMP');\n  const lista = (Array.isArray(sec) ? sec : []).filter(x => !filtro || norm(JSON.stringify(x)).includes(filtro));\n  const porTipo = {}, porAssinatura = {}, porCliente = {}, porDestino = {};\n  let bloqueados = 0;\n  for (const x of lista) {\n    porTipo[x.eventType] = (porTipo[x.eventType] || 0) + 1;\n    const assin = x.message || x.signature || x.fileType || 'n/d'; porAssinatura[assin] = (porAssinatura[assin] || 0) + 1;\n    const cli = x.clientName || x.srcIp || x.clientIp || 'n/d'; porCliente[cli] = (porCliente[cli] || 0) + 1;\n    const dst = x.destIp || x.uri || 'n/d'; porDestino[dst] = (porDestino[dst] || 0) + 1;\n    if (x.blocked === true || /block/i.test(String(x.action || x.disposition || ''))) bloqueados++;\n  }\n  const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => String(k).slice(0, 120) + ': ' + v);\n  out.total_eventos = lista.length;\n  out.bloqueados = bloqueados;\n  out.nao_bloqueados = lista.length - bloqueados;\n  out.por_tipo = porTipo;\n  out.top_assinaturas = top(porAssinatura, 10);\n  out.top_clientes_origem = top(porCliente, 10);\n  out.top_destinos = top(porDestino, 10);\n  if (p.networkId) out.configuracao = { ids_ips: ids.erro ? ids.erro : { modo: ids.mode, conjunto_regras: ids.idsRulesets }, amp: amp.erro ? amp.erro : { modo: amp.mode } };\n  const rec = [];\n  if (p.networkId && ids.mode && ids.mode !== 'prevention') rec.push('IDS/IPS em modo ' + ids.mode + ': as ameaças são só detectadas, não bloqueadas. Avaliar o modo prevention (com o conjunto balanced) após revisar falsos positivos.');\n  if (p.networkId && amp.mode && amp.mode !== 'enabled') rec.push('AMP (antimalware) desativado: avaliar ativar.');\n  if (lista.length - bloqueados > 0) rec.push((lista.length - bloqueados) + ' eventos não bloqueados: investigar os clientes de origem mais frequentes e as assinaturas repetidas.');\n  out.recomendacoes = rec;\n  out.amostra = lim(lista.slice(0, 10).map(x => String(x.ts || x.occurredAt || '').slice(0, 19) + ' | ' + x.eventType + ' | ' + String(x.message || x.fileType || '').slice(0, 90) + ' | ' + (x.srcIp || x.clientName || '-') + ' -> ' + (x.destIp || '-') + ' | ' + (x.blocked ? 'bloqueado' : 'não bloqueado')), 10);\n} else if (p.tipo === 'mudancas_config') {\n  const ch = corpo('Mudanças de configuração');\n  const lista = (Array.isArray(ch) ? ch : []).filter(x => !p.unidade || norm(x.networkName).includes(norm(p.unidade))).filter(x => !filtro || norm(JSON.stringify(x)).includes(filtro));\n  const porAdmin = {}, porPagina = {};\n  for (const x of lista) { porAdmin[x.adminName || x.adminEmail || 'API'] = (porAdmin[x.adminName || x.adminEmail || 'API'] || 0) + 1; porPagina[(x.networkName || 'Organização') + ' > ' + (x.page || '-')] = (porPagina[(x.networkName || 'Organização') + ' > ' + (x.page || '-')] || 0) + 1; }\n  out.total_mudancas = lista.length;\n  out.por_administrador = porAdmin;\n  out.por_area = Object.entries(porPagina).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => k + ': ' + n);\n  out.ultimas_mudancas = lim(lista.slice(0, 25).map(x => String(x.ts).replace('T', ' ').slice(0, 19) + ' UTC | ' + (x.adminName || x.adminEmail || 'API') + ' | ' + (x.networkName || 'Organização') + ' > ' + (x.page || '') + ' > ' + (x.label || '') + ' | antes: ' + String(x.oldValue || '').slice(0, 80) + ' | depois: ' + String(x.newValue || '').slice(0, 80)), 25);\n} else if (p.tipo === 'top_org') {\n  const apps = corpo('Top aplicações (org)');\n  const clis = corpo('Top clientes (org)');\n  out.top_aplicacoes = (Array.isArray(apps) ? apps : []).slice(0, 15).map(a => (a.application || a.name) + ': ' + mb((a.total || 0) * 1024) + ' MB (' + (a.percentage !== undefined ? Math.round(a.percentage * 10) / 10 : '-') + '%)');\n  out.top_clientes = (Array.isArray(clis) ? clis : []).slice(0, 15).map(c => (c.name || c.mac || c.id) + ' | rede ' + ((c.network && c.network.name) || '-') + ' | ' + mb(((c.usage && c.usage.total) || 0) * 1024) + ' MB');\n} else {\n  out.erro = 'tipo_consulta inválido. Use: trafego_aplicacoes, eventos, seguranca, mudancas_config ou top_org.';\n}\nreturn [{ json: out }];"
+      }
+    }
+  ],
+  "connections": {
+    "Recebe consulta": {
+      "main": [
+        [
+          {
+            "node": "Organização",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Organização": {
+      "main": [
+        [
+          {
+            "node": "Redes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redes": {
+      "main": [
+        [
+          {
+            "node": "Prepara consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara consulta": {
+      "main": [
+        [
+          {
+            "node": "Roteia por tipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteia por tipo": {
+      "main": [
+        [
+          {
+            "node": "Tráfego por aplicação",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Eventos da rede",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Eventos de segurança",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mudanças de configuração",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Top aplicações (org)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consolidar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tráfego por aplicação": {
+      "main": [
+        [
+          {
+            "node": "Regras de shaping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Regras de shaping": {
+      "main": [
+        [
+          {
+            "node": "Banda configurada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Banda configurada": {
+      "main": [
+        [
+          {
+            "node": "Catálogo de aplicações",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Catálogo de aplicações": {
+      "main": [
+        [
+          {
+            "node": "Consolidar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eventos da rede": {
+      "main": [
+        [
+          {
+            "node": "Consolidar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eventos de segurança": {
+      "main": [
+        [
+          {
+            "node": "Configuração IDS/IPS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuração IDS/IPS": {
+      "main": [
+        [
+          {
+            "node": "Configuração AMP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuração AMP": {
+      "main": [
+        [
+          {
+            "node": "Consolidar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mudanças de configuração": {
+      "main": [
+        [
+          {
+            "node": "Consolidar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Top aplicações (org)": {
+      "main": [
+        [
+          {
+            "node": "Top clientes (org)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Top clientes (org)": {
+      "main": [
+        [
+          {
+            "node": "Consolidar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

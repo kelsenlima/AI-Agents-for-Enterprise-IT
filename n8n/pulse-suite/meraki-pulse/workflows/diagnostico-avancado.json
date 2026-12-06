@@ -1,0 +1,675 @@
+{
+  "name": "Meraki Pulse | Diagnóstico avançado",
+  "nodes": [
+    {
+      "id": "9c7db8d8-66a0-4d92-995e-b6aceadc6b28",
+      "name": "Recebe consulta do agente",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tipo_consulta",
+              "type": "string"
+            },
+            {
+              "name": "unidade",
+              "type": "string"
+            },
+            {
+              "name": "alvo",
+              "type": "string"
+            },
+            {
+              "name": "busca",
+              "type": "string"
+            },
+            {
+              "name": "horas",
+              "type": "number"
+            },
+            {
+              "name": "produto",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b4ad48ab-9bb5-4e56-be89-d3f6d0eb03e7",
+      "name": "De hora em hora (hubs)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -220
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9f7ce444-5454-4574-a1bc-87743dfdca86",
+      "name": "Agenda",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        -220
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { tipo_consulta: 'vigia_hubs', horas: 1, origem: 'agenda' } }];"
+      }
+    },
+    {
+      "id": "1f4791b1-832a-4392-9904-5da772b44285",
+      "name": "Pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Normaliza o pedido (vindo do agente ou do agendamento do vigia de hubs)\nconst j = $input.first().json;\nconst tipos = ['hubs', 'vigia_hubs', 'tuneis_unidade', 'desempenho_mx', 'licenciamento', 'localizar_cliente', 'eventos', 'ping'];\nconst tipo = String(j.tipo_consulta || j.tipo || 'hubs').trim().toLowerCase();\nreturn [{ json: {\n  tipo: tipos.includes(tipo) ? tipo : 'invalido', tipo_pedido: tipo,\n  unidade: String(j.unidade || '').trim(), alvo: String(j.alvo || '').trim(), busca: String(j.busca || '').trim(),\n  horas: Math.min(Math.max(Number(j.horas) || (tipo === 'vigia_hubs' ? 1 : 24), 1), 168),\n  produto: /wireless|wifi|mr/i.test(String(j.produto || '')) ? 'wireless' : 'appliance',\n  origem: j.origem || 'agente', tipos_validos: tipos\n} }];"
+      }
+    },
+    {
+      "id": "886e1eed-075e-4f98-995b-8766318de22b",
+      "name": "Leituras base",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Leituras da organização usadas por todos os tipos\nconst A = 'https://api.meraki.com/api/v1/organizations/<ORG_ID>';\nreturn [['networks', A + '/networks?perPage=1000'], ['statuses', A + '/devices/statuses?perPage=1000'], ['uplinks', A + '/appliance/uplink/statuses?perPage=1000'], ['vpn', A + '/appliance/vpn/statuses?perPage=300']].map(([k, url]) => ({ json: { k, url } }));"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "92b470f3-847f-4e40-98ae-07c8439f3a2e",
+      "name": "Lê organização",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 2,
+              "batchInterval": 600
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "156fd766-1a76-4e81-923a-303ebab92cf3",
+      "name": "Planeja leituras",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Monta as leituras de detalhe conforme o tipo de consulta\nconst p = $('Pedido').first().json;\nconst B = $('Leituras base').all().map(i => i.json), R = $('Lê organização').all().map(i => i.json);\nconst base = {}; B.forEach((b, i) => { const r = R[i] || {}; base[b.k] = r.error ? [] : (r.body || []); });\nconst A = 'https://api.meraki.com/api/v1';\nconst norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst nets = base.networks || [];\nconst acha = (nome) => { const a = norm(nome); if (!a) return null; return nets.find(n => norm(n.name) === a) || nets.find(n => norm(n.name).includes(a) || a.includes(norm(n.name))) || null; };\nconst mxDe = (netId) => (base.statuses || []).find(s => s.networkId === netId && s.productType === 'appliance');\nconst hubs = (base.vpn || []).filter(v => v.vpnMode === 'hub');\nconst itens = []; let erro = '';\nconst add = (k, url, extra) => itens.push({ json: Object.assign({ k, url }, extra || {}) });\nif (p.tipo === 'invalido') erro = 'tipo_consulta inválido (' + p.tipo_pedido + '). Use: ' + p.tipos_validos.join(', ');\nelse if (['hubs', 'vigia_hubs'].includes(p.tipo)) {\n  hubs.forEach(h => { add('connmon', A + '/networks/' + h.networkId + '/appliance/connectivityMonitoringDestinations', { networkId: h.networkId }); if (h.deviceSerial) add('perf', A + '/devices/' + h.deviceSerial + '/appliance/performance', { networkId: h.networkId }); });\n} else if (['tuneis_unidade', 'eventos', 'ping', 'tabela_arp'].includes(p.tipo)) {\n  const n = acha(p.unidade);\n  if (!n) erro = 'Informe a unidade (nome da network, ex.: \"<UNIDADE>\").';\n  else {\n    const mx = mxDe(n.id);\n    if (p.tipo === 'tuneis_unidade') { add('connmon', A + '/networks/' + n.id + '/appliance/connectivityMonitoringDestinations', { networkId: n.id }); if (mx) add('perf', A + '/devices/' + mx.serial + '/appliance/performance', { networkId: n.id }); }\n    if (['ping', 'tabela_arp'].includes(p.tipo) && !mx) erro = 'A network ' + n.name + ' não tem MX.';\n    if (p.tipo === 'ping' && !p.alvo) erro = 'Informe o alvo do ping (IP ou nome), ex.: <IP> ou <IP>.';\n  }\n} else if (p.tipo === 'desempenho_mx') {\n  (base.statuses || []).filter(s => s.productType === 'appliance').forEach(s => add('perf', A + '/devices/' + s.serial + '/appliance/performance', { networkId: s.networkId, nome: s.name, modelo: s.model, status: s.status }));\n} else if (p.tipo === 'licenciamento') {\n  add('lic_overview', A + '/organizations/<ORG_ID>/licenses/overview');\n  add('coterm', A + '/organizations/<ORG_ID>/licensing/coterm/licenses?perPage=1000');\n  add('inventory', A + '/organizations/<ORG_ID>/inventory/devices?perPage=1000');\n  nets.filter(n => (n.productTypes || []).includes('appliance')).forEach(n => {\n    add('intrusion', A + '/networks/' + n.id + '/appliance/security/intrusion', { networkId: n.id });\n    add('malware', A + '/networks/' + n.id + '/appliance/security/malware', { networkId: n.id });\n    add('filtro', A + '/networks/' + n.id + '/appliance/contentFiltering', { networkId: n.id });\n  });\n} else if (p.tipo === 'localizar_cliente') {\n  const b = p.busca;\n  if (!b) erro = 'Informe o que procurar em busca: IP, MAC ou parte do nome do equipamento/usuário.';\n  else if (/^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(b)) add('cli_mac', A + '/organizations/<ORG_ID>/clients/search?mac=' + encodeURIComponent(b.replace(/-/g, ':').toLowerCase()));\n  else {\n    const alvo = p.unidade ? [acha(p.unidade)].filter(Boolean) : nets.filter(n => (n.productTypes || []).some(t => ['appliance', 'wireless'].includes(t)) && !/cloud|equinix/i.test(n.name));\n    const ip = /^\\d+\\.\\d+\\.\\d+\\.\\d+$/.test(b);\n    alvo.forEach(n => add('clientes', A + '/networks/' + n.id + '/clients?timespan=' + (ip ? 604800 : 86400) + '&perPage=1000' + (ip ? '&ip=' + encodeURIComponent(b) : ''), { networkId: n.id }));\n  }\n}\nif (!itens.length) add('org', A + '/organizations/<ORG_ID>');\nitens.forEach(i => { i.json.erro_pedido = erro; });\nreturn itens;"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "c4c5feaf-8213-4c63-83ad-031b7d32e79f",
+      "name": "Lê detalhes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 2,
+              "batchInterval": 600
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "58cc0ea8-48aa-400f-9103-3e35b3069a2e",
+      "name": "Planeja etapa 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1430,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Segunda etapa: eventos paginados ou teste ao vivo (ping / ARP) a partir do MX\nconst p = $('Pedido').first().json;\nconst erro = ($('Planeja leituras').first().json || {}).erro_pedido;\nconst B = $('Leituras base').all().map(i => i.json), R = $('Lê organização').all().map(i => i.json);\nconst base = {}; B.forEach((b, i) => { const r = R[i] || {}; base[b.k] = r.error ? [] : (r.body || []); });\nconst A = 'https://api.meraki.com/api/v1';\nconst norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst nets = base.networks || [];\nconst acha = (nome) => { const a = norm(nome); if (!a) return null; return nets.find(n => norm(n.name) === a) || nets.find(n => norm(n.name).includes(a) || a.includes(norm(n.name))) || null; };\nif (erro) return [{ json: { via: 'nenhum' } }];\nconst tiposTunel = '&includedEventTypes[]=vpn_connectivity_change&includedEventTypes[]=bgp_session_unestablished&includedEventTypes[]=bgp_session_established&includedEventTypes[]=bgp_sent_notification&includedEventTypes[]=bgp_received_notification&includedEventTypes[]=route_connection_change';\nif (['hubs', 'vigia_hubs'].includes(p.tipo)) return (base.vpn || []).filter(v => v.vpnMode === 'hub').map(h => ({ json: { via: 'paginado', networkId: h.networkId, url: A + '/networks/' + h.networkId + '/events?productType=appliance&perPage=1000' + tiposTunel } }));\nconst n = acha(p.unidade);\nif (!n) return [{ json: { via: 'nenhum' } }];\nif (p.tipo === 'tuneis_unidade') return [{ json: { via: 'paginado', networkId: n.id, url: A + '/networks/' + n.id + '/events?productType=appliance&perPage=1000' + tiposTunel } }];\nif (p.tipo === 'eventos') return [{ json: { via: 'paginado', networkId: n.id, url: A + '/networks/' + n.id + '/events?productType=' + p.produto + '&perPage=1000' } }];\nconst mx = (base.statuses || []).find(s => s.networkId === n.id && s.productType === 'appliance');\nif (p.tipo === 'ping') return [{ json: { via: 'post', url: A + '/devices/' + mx.serial + '/liveTools/ping', corpo: { target: p.alvo, count: 5 } } }];\nif (p.tipo === 'tabela_arp') return [{ json: { via: 'post', url: A + '/devices/' + mx.serial + '/liveTools/arpTable', corpo: {} } }];\nreturn [{ json: { via: 'nenhum' } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "f419be29-ade7-4f03-94ef-b66c38ac2cf9",
+      "name": "Etapa 2",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "293518cc-241f-4e8e-861e-1c72dee9a8ab",
+                    "leftValue": "={{ $json.via }}",
+                    "rightValue": "paginado",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "paginado"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "41f56c1b-25c0-4b39-acae-cf1e7f61f986",
+                    "leftValue": "={{ $json.via }}",
+                    "rightValue": "post",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "post"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "635304e6-b1a6-4db9-95b5-43e5c165ccf5",
+                    "leftValue": "={{ $json.via }}",
+                    "rightValue": "nenhum",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "nenhum"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "894de2ab-c5a2-4720-8034-e2d94304198d",
+      "name": "Lê eventos (paginado)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -150
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "endingBefore",
+                    "value": "={{ $response.body.pageStartAt }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ ((($response.body || {}).events) || []).length < 1000 }}",
+              "limitPagesFetched": true,
+              "maxRequests": 5,
+              "requestInterval": 300
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "fdb982d2-8120-445b-8bb1-3da77750ff94",
+      "name": "Executa teste ao vivo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        50
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {},
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.corpo || {}) }}"
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "47b1ff56-2237-4046-a83a-94f1c9713bc6",
+      "name": "Aguarda o teste",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        50
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 8,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "31a2240b-c0df-418b-8128-5ca630735cbe",
+      "name": "Lê resultado do teste",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        50
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://api.meraki.com/api/v1' + ($json.url || '/organizations/<ORG_ID>') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {}
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "03b7fbbc-fd11-4e6e-b666-4e92c653249d",
+      "name": "Analisa",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        -50
+      ],
+      "parameters": {
+        "jsCode": "// Analisa e responde em linguagem simples (sem seriais)\nconst seg = (n) => { try { return $(n).all().map(i => i.json); } catch (e) { return []; } };\nconst p = $('Pedido').first().json;\nconst B = seg('Leituras base'), BR = seg('Lê organização');\nconst base = {}; B.forEach((b, i) => { const r = BR[i] || {}; base[b.k] = r.error ? [] : (r.body || []); });\nconst nets = base.networks || [], statuses = base.statuses || [], upl = base.uplinks || [], vpn = base.vpn || [];\nconst D = seg('Planeja leituras'), DR = seg('Lê detalhes');\nconst det = D.map((d, i) => { const r = DR[i] || {}; return Object.assign({}, d, { body: r.error ? null : r.body, erro: r.error ? String(r.error.description || r.error.message || '').slice(0, 200) : null }); });\nconst erroPedido = (D[0] || {}).erro_pedido;\nconst quando = DateTime.now().setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm');\nconst netName = id => (nets.find(n => n.id === id) || {}).name || id;\nconst ipNet = {};\nupl.forEach(u => (u.uplinks || []).forEach(x => { if (x.publicIp) ipNet[x.publicIp] = netName(u.networkId) + ' (' + x.interface + ')'; }));\nstatuses.forEach(s => { if (s.publicIp && !ipNet[s.publicIp]) ipNet[s.publicIp] = netName(s.networkId); });\nconst nomeIp = ip => ipNet[ip] || ip;\nconst pg = seg('Lê eventos (paginado)');\nconst eventos = pg.flatMap(x => (x && x.events) || []);\nconst desde = Date.now() - p.horas * 3600e3;\nconst evJan = eventos.filter(e => Date.parse(e.occurredAt) >= desde);\nconst coberturaH = eventos.length ? Math.round((Date.now() - Math.min(...eventos.map(e => Date.parse(e.occurredAt)))) / 36e5 * 10) / 10 : 0;\nconst saida = (o) => [{ json: Object.assign({ tipo_consulta: p.tipo, dados_de: quando + ' (Brasília)' }, o) }];\nif (erroPedido) return saida({ erro: erroPedido });\n\nconst uplinksDe = (netId) => { const u = upl.find(x => x.networkId === netId); return u ? (u.uplinks || []).map(x => ({ wan: x.interface, status: x.status, ip_publico: x.publicIp || null, ip: x.ip || null })) : []; };\nconst detDe = (k, netId) => det.find(d => d.k === k && d.networkId === netId);\nconst perfTxt = s0 => { const s = s0 === undefined || s0 === null ? s0 : Math.round(Number(s0) * 10) / 10; return s === undefined || s === null ? 's/d' : (s >= 80 ? s + ' (ALTA: equipamento no limite)' : s >= 50 ? s + ' (atenção)' : s + ' (normal)'); };\nconst analisaTuneis = (netId) => {\n  const ev = evJan.filter(e => e.networkId === netId);\n  const porPeer = {};\n  ev.filter(e => e.type === 'vpn_connectivity_change').forEach(e => {\n    const pc = String((e.eventData || {}).peer_contact || '?'); const ip = pc.split(':')[0]; const k = nomeIp(ip);\n    porPeer[k] = porPeer[k] || { peer: k, ip_publico: ip, mudancas: 0, quedas: 0, ultima: null };\n    porPeer[k].mudancas++; if (String((e.eventData || {}).connectivity) === 'false') porPeer[k].quedas++;\n    if (!porPeer[k].ultima || e.occurredAt > porPeer[k].ultima) porPeer[k].ultima = e.occurredAt;\n  });\n  const bgpPeer = {};\n  ev.filter(e => e.type === 'bgp_session_unestablished').forEach(e => { const ip = (e.eventData || {}).peer_ip || '?'; const k = nomeIp(ip); bgpPeer[k] = (bgpPeer[k] || 0) + 1; });\n  const peers = Object.values(porPeer).sort((a, b) => b.quedas - a.quedas).map(x => Object.assign(x, { ultima: x.ultima ? DateTime.fromISO(x.ultima).setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm') : null, quedas_por_hora: Math.round(x.quedas / p.horas * 10) / 10 }));\n  const todos = eventos.filter(e => e.networkId === netId); const cob = todos.length ? Math.round((Date.now() - Math.min(...todos.map(e => Date.parse(e.occurredAt)))) / 36e5 * 10) / 10 : null;\n  return { cobertura_horas: cob, janela_completa: cob === null || cob >= p.horas || todos.length < 5000, tuneis_instaveis: peers, quedas_bgp: Object.values(bgpPeer).reduce((a, b) => a + b, 0), quedas_bgp_por_peer: bgpPeer, mudancas_de_rota: ev.filter(e => e.type === 'route_connection_change').length, eventos_analisados: ev.length };\n};\n\nif (['hubs', 'vigia_hubs'].includes(p.tipo)) {\n  const hubs = vpn.filter(v => v.vpnMode === 'hub').map(h => {\n    const up = uplinksDe(h.networkId);\n    const ativas = up.filter(x => x.status === 'active').length;\n    const cm = detDe('connmon', h.networkId); const perf = detDe('perf', h.networkId);\n    const inal = (h.merakiVpnPeers || []).filter(x => x.reachability && x.reachability !== 'reachable').map(x => x.networkName);\n    return Object.assign({ hub: h.networkName, status_mx: h.deviceStatus, wans: up, wans_ativas: ativas, redundancia: ativas >= 2 ? 'sim' : 'NÃO (uma WAN só)', destinos_monitorados: cm && cm.body ? (cm.body.destinations || []).map(d => d.ip) : 's/d', carga_mx_perfscore: perfTxt(perf && perf.body ? perf.body.perfScore : null), unidades_conectadas: (h.merakiVpnPeers || []).length, unidades_inalcancaveis_agora: inal }, analisaTuneis(h.networkId));\n  });\n  const alertas = [], infos = [];\n  // Um alerta por par de pontas (o mesmo túnel aparece dos dois lados): evita repetir a mesma causa\n  const pares = {};\n  const ponta = s => String(s || '').replace(/\\s*\\((wan\\d|cellular)\\)\\s*$/i, '').trim();\n  hubs.forEach(h => {\n    if (h.wans_ativas === 0) alertas.push({ chave: h.hub + '|wan', texto: '🔴 *' + h.hub + '*: nenhuma WAN ativa.' });\n    h.tuneis_instaveis.filter(t => t.quedas >= 3).forEach(t => { const outro = ponta(t.peer); const k = [h.hub, outro].sort().join(' ↔ '); const x = pares[k] || (pares[k] = { par: k, quedas: 0, bgp: 0, ultima: '', semTunel: false }); x.quedas = Math.max(x.quedas, t.quedas); x.bgp = Math.max(x.bgp, h.quedas_bgp); if (t.ultima > x.ultima) x.ultima = t.ultima; });\n    h.unidades_inalcancaveis_agora.forEach(u => { const k = [h.hub, ponta(u)].sort().join(' ↔ '); if (pares[k]) pares[k].semTunel = true; else alertas.push({ chave: k + '|inal', texto: '🔴 Sem túnel agora: *' + k + '*.' }); });\n    if (h.wans_ativas === 1 && !/cloud/i.test(h.hub)) infos.push({ chave: h.hub + '|redund', texto: 'ℹ️ *' + h.hub + '*: hub com uma WAN só (sem redundância).' });\n    if (Array.isArray(h.destinos_monitorados) && !h.destinos_monitorados.length) infos.push({ chave: h.hub + '|connmon', texto: 'ℹ️ *' + h.hub + '*: sem destino de monitoramento configurado (o Meraki não mede perda/latência dessa WAN).' });\n  });\n  Object.values(pares).forEach(x => alertas.push({ chave: x.par, texto: (x.semTunel ? '🔴' : '🟠') + ' Túnel *' + x.par + '* caiu ' + x.quedas + 'x em ' + p.horas + 'h' + (x.semTunel ? ' e está fora agora' : '') + ' (última ' + x.ultima + '; ' + x.bgp + ' quedas de BGP). Se a mesma ponta aparece com vários hubs, a causa provável é a WAN dela.' }));\n  const obs = ['Perda/latência/jitter por túnel não são fornecidos pela API do Meraki nesta organização; a estabilidade é medida pelas quedas de túnel registradas nos eventos.', (hubs.some(h => !h.janela_completa) ? 'Hub(s) com muitos eventos: ' + hubs.filter(h => !h.janela_completa).map(h => h.hub + ' (cobre ' + h.cobertura_horas + 'h)').join(', ') + '. As contagens valem para esse período; use horas menores para a janela exata.' : 'Janela de ' + p.horas + 'h coberta em todos os hubs.'), 'BGP aqui é o iBGP do AutoVPN (AS <ASN>). O BGP com o Cloud Router (GCP) e a vWAN (Azure) fica do lado da nuvem (CloudOps).'];\n  if (p.tipo === 'vigia_hubs' && p.origem === 'agenda') {\n    const st = $getWorkflowStaticData('global'); st.hubs = st.hubs || {}; const agora = Date.now();\n    const novos = alertas.filter(a => !st.hubs[a.chave] || agora - st.hubs[a.chave] > 3 * 3600e3).concat(infos.filter(a => !st.hubs[a.chave] || agora - st.hubs[a.chave] > 24 * 3600e3));\n    novos.forEach(a => { st.hubs[a.chave] = agora; });\n    const text = novos.length ? ['*Vigia de hubs Meraki · ' + quando + '*'].concat(novos.map(a => a.texto)).concat(['_Diagnóstico completo: peça ao Meraki Pulse \"diagnóstico dos hubs\"._']).join('\\n') : '';\n    return [{ json: { tipo_consulta: p.tipo, enviar_chat: !!novos.length, text, alertas: alertas.map(a => a.texto), avisos: infos.map(a => a.texto) } }];\n  }\n  return saida({ janela_horas: p.horas, hubs, alertas: alertas.map(a => a.texto.replace(/\\*/g, '')), avisos: infos.map(a => a.texto.replace(/\\*/g, '')), observacoes: obs });\n}\n\nif (p.tipo === 'tuneis_unidade') {\n  const n = nets.find(x => x.id === (D[0] || {}).networkId) || {};\n  const v = vpn.find(x => x.networkId === n.id) || {};\n  const cm = detDe('connmon', n.id), perf = detDe('perf', n.id);\n  return saida(Object.assign({ unidade: n.name, modo_vpn: v.vpnMode || 's/d', status_mx: v.deviceStatus || 's/d', wans: uplinksDe(n.id), hubs_agora: (v.merakiVpnPeers || []).map(x => ({ hub: x.networkName, alcancavel: x.reachability })), sub_redes_exportadas: (v.exportedSubnets || []).map(s => s.subnet + (s.name ? ' (' + s.name + ')' : '')), destinos_monitorados: cm && cm.body ? (cm.body.destinations || []).map(d => d.ip) : 's/d', carga_mx_perfscore: perfTxt(perf && perf.body ? perf.body.perfScore : null), janela_horas: p.horas, cobertura_eventos_horas: coberturaH }, analisaTuneis(n.id), { observacoes: ['Perda/latência por túnel não vêm da API; use consultar_qualidade_links (uplinks_history) para a qualidade de cada WAN e a tool ping para testar alcance até um servidor.'] }));\n}\n\nif (p.tipo === 'eventos') {\n  const n = nets.find(x => x.id === (seg('Planeja etapa 2')[0] || {}).networkId) || {};\n  const tipos = {}; evJan.forEach(e => { tipos[e.type] = (tipos[e.type] || 0) + 1; });\n  const ultimos = evJan.slice(0, 40).map(e => ({ quando: DateTime.fromISO(e.occurredAt).setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm:ss'), tipo: e.type, descricao: e.description, equipamento: e.deviceName || null, cliente: e.clientDescription || null, detalhe: JSON.stringify(e.eventData || {}).slice(0, 160) }));\n  return saida({ unidade: n.name, produto: p.produto, janela_horas: p.horas, total_eventos: evJan.length, cobertura_horas: coberturaH, por_tipo: Object.entries(tipos).sort((a, b) => b[1] - a[1]).map(([t, c]) => t + ': ' + c), ultimos_40: ultimos, observacoes: evJan.length >= 5000 ? ['Limite de 5.000 eventos atingido; reduza a janela (horas) para ver tudo.'] : [] });\n}\n\nif (['ping', 'tabela_arp'].includes(p.tipo)) {\n  const post = seg('Executa teste ao vivo')[0] || {}; const r = seg('Lê resultado do teste')[0] || {};\n  if (post.error) return saida({ erro: 'O Meraki recusou o teste: ' + String(post.error.description || post.error.message || '').slice(0, 300) });\n  if (r.status && r.status !== 'complete') return saida({ unidade: p.unidade, status: r.status, observacoes: ['O teste ainda está rodando no equipamento. Peça de novo em alguns segundos.'] });\n  if (p.tipo === 'ping') { const x = r.results || {}; return saida({ unidade: p.unidade, alvo: p.alvo, enviados: x.sent, recebidos: x.received, perda_pct: (x.loss || {}).percentage, latencia_ms: x.latencies ? { min: x.latencies.minimum, media: x.latencies.average, max: x.latencies.maximum } : null, conclusao: x.received ? ((x.loss || {}).percentage > 0 ? 'Alcança, mas com perda.' : 'Alcança normalmente.') : 'NÃO alcança o alvo a partir do MX desta unidade.' }); }\n  const ent = r.entries || []; return saida({ unidade: p.unidade, total_entradas: ent.length, entradas: ent.slice(0, 150).map(e => ({ ip: e.ip, mac: e.mac, vlan: e.vlanId, visto: e.lastUpdatedAt })) });\n}\n\nif (p.tipo === 'desempenho_mx') {\n  const lista = det.filter(d => d.k === 'perf').map(d => ({ unidade: netName(d.networkId), mx: d.nome, modelo: d.modelo, status: d.status, perfscore: d.body ? Math.round(d.body.perfScore * 10) / 10 : null, erro: d.erro })).sort((a, b) => (b.perfscore || 0) - (a.perfscore || 0));\n  return saida({ mx: lista.map(x => Object.assign(x, { leitura: perfTxt(x.perfscore) })), observacoes: ['perfScore 0–100 é a carga do MX calculada pelo Meraki (acima de 80 = no limite; considerar upgrade de modelo).', 'CPU e memória da VM dos vMX ficam no Cloud Monitoring (GCP) e no Azure Monitor (CloudOps).'] });\n}\n\nif (p.tipo === 'localizar_cliente') {\n  const b = p.busca.toLowerCase(); const achados = [];\n  det.filter(d => d.k === 'cli_mac' && d.body).forEach(d => (d.body.records || []).forEach(r => achados.push({ unidade: (r.network || {}).name, nome: d.body.description || r.description || null, mac: d.body.mac, ip: r.ip, vlan: r.vlan, ssid: r.ssid, onde: r.recentDeviceName || null, porta_switch: r.switchport || null, usuario: r.user || null, sistema: r.os || null, visto_por_ultimo: r.lastSeen ? DateTime.fromSeconds(Number(r.lastSeen)).isValid ? DateTime.fromSeconds(Number(r.lastSeen)).setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm') : r.lastSeen : null })));\n  det.filter(d => d.k === 'clientes' && Array.isArray(d.body)).forEach(d => d.body.filter(c => /^\\d+\\.\\d+\\.\\d+\\.\\d+$/.test(p.busca) ? c.ip === p.busca : [c.description, c.user, c.dhcpHostname, c.mdnsName, c.manufacturer].some(v => String(v || '').toLowerCase().includes(b))).forEach(c => achados.push({ unidade: netName(d.networkId), nome: c.description, mac: c.mac, ip: c.ip, vlan: c.vlan, ssid: c.ssid, onde: c.recentDeviceName, porta_switch: c.switchport, usuario: c.user, sistema: c.os, fabricante: c.manufacturer, status: c.status, visto_por_ultimo: c.lastSeen ? DateTime.fromISO(c.lastSeen).setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm') : null, uso_kb: c.usage ? { enviado: c.usage.sent, recebido: c.usage.recv } : null })));\n  return saida({ busca: p.busca, encontrados: achados.length, resultados: achados.slice(0, 50), observacoes: achados.length ? [] : ['Nada encontrado nas últimas 24h (7 dias para IP). Confira o valor ou informe a unidade.'] });\n}\n\nif (p.tipo === 'licenciamento') {\n  const body = k => (det.find(d => d.k === k) || {}).body;\n  const ov = body('lic_overview') || {}; const ct = body('coterm') || []; const inv = body('inventory') || [];\n  const chave = m => { m = String(m || '').toUpperCase(); if (/^(MR|CW)/.test(m)) return 'wireless'; if (/^(MX|VMX|Z\\d)/.test(m)) return m; if (/^MS/.test(m)) return 'switch'; if (/^MG/.test(m)) return 'cellular'; if (/^MV/.test(m)) return 'camera'; if (/^MT/.test(m)) return 'sensor'; return 'outro'; };\n  const lic = ov.licensedDeviceCounts || {}; const tabela = {};\n  inv.forEach(d => { const k = chave(d.model); tabela[k] = tabela[k] || { tipo: k, licenciados: lic[k] || 0, em_network: 0, so_no_inventario: 0, online: 0, modelos: {} }; if (d.networkId) tabela[k].em_network++; else tabela[k].so_no_inventario++; tabela[k].modelos[d.model] = (tabela[k].modelos[d.model] || 0) + 1; });\n  Object.keys(lic).forEach(k => { tabela[k] = tabela[k] || { tipo: k, licenciados: lic[k], em_network: 0, so_no_inventario: 0, online: 0, modelos: {} }; });\n  statuses.forEach(s => { const k = chave(s.model); if (tabela[k] && s.status === 'online') tabela[k].online++; });\n  const linhas = Object.values(tabela).map(t => Object.assign(t, { saldo: t.licenciados - t.em_network, situacao: t.licenciados - t.em_network < 0 ? 'FALTA LICENÇA (' + (t.em_network - t.licenciados) + ')' : (t.licenciados - t.em_network > 0 ? 'sobra ' + (t.licenciados - t.em_network) : 'ok'), modelos: Object.entries(t.modelos).map(([m, c]) => m + ' x' + c).join(', ') }));\n  const ativos = ct.filter(l => !l.expired && !l.invalidated);\n  const edicoes = [...new Set(ativos.flatMap(l => (l.editions || []).map(x => x.edition + (x.productType ? ' (' + x.productType + ')' : ''))))];\n  const fimOrg = ov.expirationDate ? DateTime.fromFormat(String(ov.expirationDate).replace(' UTC', ''), 'MMM d, yyyy', { locale: 'en' }) : null;\n  const diasOrg = fimOrg && fimOrg.isValid ? Math.round(fimOrg.diff(DateTime.now(), 'days').days) : null;\n  const ultimosDoModelo = (tipo) => inv.filter(d => d.networkId && chave(d.model) === tipo).sort((x, y) => String(y.claimedAt).localeCompare(String(x.claimedAt))).slice(0, 3).map(d => (d.name || d.model) + ' em ' + netName(d.networkId) + ' (associado em ' + String(d.claimedAt || '').slice(0, 10) + ')');\n  const usoSeg = nets.filter(n => (n.productTypes || []).includes('appliance')).map(n => { const i = (det.find(d => d.k === 'intrusion' && d.networkId === n.id) || {}).body || {}; const m = (det.find(d => d.k === 'malware' && d.networkId === n.id) || {}).body || {}; const f = (det.find(d => d.k === 'filtro' && d.networkId === n.id) || {}).body || {}; return { unidade: n.name, ids_ips: i.mode || 's/d', amp: m.mode || 's/d', filtro_categorias: (f.blockedUrlCategories || []).length }; }).filter(x => (x.ids_ips && !['disabled', 's/d'].includes(x.ids_ips)) || x.amp === 'enabled' || x.filtro_categorias > 0);\n  const temAdv = edicoes.some(k => /advanced security|sd-wan plus|secure sd-wan/i.test(k));\n  const eox = {}; inv.forEach(d => { const e = d.eox || {}; const st = e.status || ''; if (st && !/^$|none|active/i.test(st)) { eox[d.model] = eox[d.model] || { modelo: d.model, status: st, fim_de_venda: String(e.endOfSaleAt || '').slice(0, 10) || null, fim_de_suporte: String(e.endOfSupportAt || '').slice(0, 10) || null, quantidade: 0 }; eox[d.model].quantidade++; } });\n  const alertas = [];\n  if (ov.status && ov.status !== 'OK') alertas.push('Status de licenciamento da organização: ' + ov.status + '.');\n  linhas.filter(l => l.saldo < 0).forEach(l => alertas.push(l.tipo + ': ' + l.em_network + ' em networks para ' + l.licenciados + ' licenças (faltam ' + (l.em_network - l.licenciados) + '). Associados mais recentes: ' + ultimosDoModelo(l.tipo).join('; ') + '.'));\n  if (tabela.switch && tabela.switch.em_network > 0 && !(lic.switch || Object.keys(lic).some(k => /^MS/i.test(k)))) alertas.push('Há ' + tabela.switch.em_network + ' switch(es) MS dentro de networks sem licença de switch: isso por si só deixa a organização em \"License Required\". Se não são usados, retire-os das networks (ficam só no inventário).');\n  if (usoSeg.length && !temAdv) alertas.push(usoSeg.length + ' unidade(s) usam IDS/IPS, AMP ou filtro de conteúdo, mas não aparece licença Advanced Security ativa: confirmar a edição das licenças de MX.');\n  if (diasOrg !== null && diasOrg < 180) alertas.push('O licenciamento da organização vence em ' + diasOrg + ' dias.');\n  Object.values(eox).filter(x => x.fim_de_suporte && DateTime.fromISO(x.fim_de_suporte).diff(DateTime.now(), 'days').days < 365 && !/^MS/.test(x.modelo)).forEach(x => alertas.push(x.modelo + ' x' + x.quantidade + ': fim de suporte em ' + DateTime.fromISO(x.fim_de_suporte).toFormat('dd/MM/yyyy') + ' (' + x.status + '). Planejar troca.'));\n  return saida({ status_organizacao: ov.status || 's/d', vencimento_coterm: ov.expirationDate || 's/d', por_tipo: linhas, dias_para_vencer: diasOrg, edicoes_ativas: edicoes, chaves_ativas: ativos.length, unidades_usando_recursos_de_seguranca: usoSeg, fim_de_vida: Object.values(eox), alertas, observacoes: ['Modelo de licenciamento: co-termination (todas as chaves se somam numa única data de vencimento da organização; a contagem oficial é a do Dashboard).', 'Equipamentos só no inventário (sem network) não consomem licença.', 'Switches MS sem licença e sem conexão ao Dashboard aparecem só no inventário; não são problema se ficarem fora das networks.'] });\n}\nreturn saida({ erro: 'tipo não tratado' });"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "d3f196b8-8d19-4545-ad25-b0efcbb2b551",
+      "name": "Enviar ao Chat?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2d6f927d-a026-4e63-af09-c43de21b71c0",
+              "leftValue": "={{ $json.enviar_chat === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "812ebc42-e137-4795-9603-afaa4510085e",
+      "name": "Avisa no Google Chat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        -200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<GOOGLE_CHAT_WEBHOOK_URL>",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const LOGO = '<URL>'; const t = String($json.text || ''); const linhas = t.split('\\n'); const titulo = linhas[0].replace(/[*_]/g, '').trim(); const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); const corpo = esc(linhas.slice(1).join('\\n')).replace(/\\*([^*\\n]+)\\*/g, '<b>$1</b>').replace(/(^|\\n)_([^\\n]+)_(?=\\n|$)/g, '$1<i>$2</i>').replace(/\\n/g, '<br>'); return JSON.stringify({ text: titulo, cardsV2: [{ cardId: 'meraki-pulse', card: { sections: [{ widgets: [{ image: { imageUrl: LOGO, altText: '<EMPRESA>' } }, { decoratedText: { topLabel: 'Meraki Pulse · Automação Infra', text: '<b>' + esc(titulo) + '</b>', wrapText: true } }, { textParagraph: { text: corpo || ' ' } }] }] } }] }); })() }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Recebe consulta do agente": {
+      "main": [
+        [
+          {
+            "node": "Pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "De hora em hora (hubs)": {
+      "main": [
+        [
+          {
+            "node": "Agenda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agenda": {
+      "main": [
+        [
+          {
+            "node": "Pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedido": {
+      "main": [
+        [
+          {
+            "node": "Leituras base",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leituras base": {
+      "main": [
+        [
+          {
+            "node": "Lê organização",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê organização": {
+      "main": [
+        [
+          {
+            "node": "Planeja leituras",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planeja leituras": {
+      "main": [
+        [
+          {
+            "node": "Lê detalhes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê detalhes": {
+      "main": [
+        [
+          {
+            "node": "Planeja etapa 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planeja etapa 2": {
+      "main": [
+        [
+          {
+            "node": "Etapa 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Etapa 2": {
+      "main": [
+        [
+          {
+            "node": "Lê eventos (paginado)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Executa teste ao vivo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Analisa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê eventos (paginado)": {
+      "main": [
+        [
+          {
+            "node": "Analisa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executa teste ao vivo": {
+      "main": [
+        [
+          {
+            "node": "Aguarda o teste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguarda o teste": {
+      "main": [
+        [
+          {
+            "node": "Lê resultado do teste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê resultado do teste": {
+      "main": [
+        [
+          {
+            "node": "Analisa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analisa": {
+      "main": [
+        [
+          {
+            "node": "Enviar ao Chat?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar ao Chat?": {
+      "main": [
+        [
+          {
+            "node": "Avisa no Google Chat",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

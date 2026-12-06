@@ -1,0 +1,217 @@
+{
+  "name": "Meraki Pulse | Consultar documentação oficial",
+  "nodes": [
+    {
+      "id": "bc4c4f97-0759-44fd-911c-b2a150ae8325",
+      "name": "Recebe consulta à documentação",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "operacao",
+              "type": "string"
+            },
+            {
+              "name": "termo",
+              "type": "string"
+            },
+            {
+              "name": "pagina",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "673c41ac-1291-40f3-84e1-808a0f2e3905",
+      "name": "Prepara chamada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const e = $input.first().json;\nconst BASE = 'https://documentation.meraki.com/@api/deki';\nconst op = String(e.operacao || 'buscar').toLowerCase().trim();\nconst termo = String(e.termo || '').trim();\nlet pag = String(e.pagina || '').trim();\nif (!['buscar', 'ler', 'listar'].includes(op)) return [{ json: { op: 'erro', erro: 'operacao inválida: use buscar, ler ou listar.' } }];\nif (op === 'buscar') {\n  if (!termo) return [{ json: { op: 'erro', erro: 'Informe termo (em inglês dá melhores resultados).' } }];\n  return [{ json: { op, url: BASE + '/site/search?q=' + encodeURIComponent(termo) + '&limit=8&dream.out.format=json' } }];\n}\nif (!pag) return [{ json: { op: 'erro', erro: 'Informe pagina: id numérico, caminho (ex.: Wireless/Design_and_Configure) ou URL completa da documentation.meraki.com.' } }];\npag = pag.replace(/^https?:\\/\\/documentation\\.meraki\\.com\\//i, '').replace(/[?#].*$/, '').replace(/^\\/+|\\/+$/g, '');\nconst ref = /^\\d+$/.test(pag) ? pag : '=' + encodeURIComponent(encodeURIComponent(decodeURIComponent(pag)));\nconst url = op === 'ler' ? BASE + '/pages/' + ref + '/contents?format=html&dream.out.format=json' : BASE + '/pages/' + ref + '/subpages?dream.out.format=json';\nreturn [{ json: { op, url, pagina: pag } }];"
+      }
+    },
+    {
+      "id": "3fcd6ba0-6b11-4b9e-8c5f-3774cfc690ff",
+      "name": "Pedido válido?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "erro",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Consultar"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Erro"
+        }
+      }
+    },
+    {
+      "id": "e928c6f4-0d2f-41cd-ab6a-3fd88b3bd26b",
+      "name": "Consulta documentação Meraki",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "raw",
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "64224759-27e1-4dd1-980e-c7a2918c2333",
+      "name": "Formata resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p = $('Prepara chamada').first().json;\nconst r = $input.first().json;\nconst raw = r.body !== undefined ? r.body : (r.raw !== undefined ? r.raw : r.data);\nconst status = Number(r.statusCode || 200);\nif (status === 404) return [{ json: { erro: 'Página não encontrada: ' + (p.pagina || '') + '. Use buscar para achar o id ou caminho certo.' } }];\nif (status >= 400) return [{ json: { erro: 'A documentação respondeu ' + status + '. Tente de novo em instantes.' } }];\nlet d;\ntry { d = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return [{ json: { erro: 'Resposta inesperada da documentação.' } }]; }\nconst arr = x => (x === undefined || x === null) ? [] : (Array.isArray(x) ? x : [x]);\nconst txt = x => (x && typeof x === 'object') ? (x['#text'] || '') : (x || '');\nconst limpa = html => String(html || '')\n  .replace(/<(script|style)[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<img[^>]*alt=\"([^\"]*)\"[^>]*>/gi, ' [imagem: $1] ')\n  .replace(/<\\/(p|div|li|h[1-6]|tr|table|ul|ol|pre)>/gi, '\\n')\n  .replace(/<br\\s*\\/?>/gi, '\\n')\n  .replace(/<li[^>]*>/gi, '- ')\n  .replace(/<h([1-6])[^>]*>/gi, (m, n) => '\\n' + '#'.repeat(Number(n)) + ' ')\n  .replace(/<t[dh][^>]*>/gi, ' | ')\n  .replace(/<a [^>]*href=\"([^\"]+)\"[^>]*>([\\s\\S]*?)<\\/a>/gi, (m, h, t) => t.replace(/<[^>]+>/g, '') + (/^https?:\\/\\/documentation\\.meraki\\.com/i.test(h) ? ' (' + h + ')' : ''))\n  .replace(/<[^>]+>/g, '')\n  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\")\n  .replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n\\s*\\n+/g, '\\n\\n').trim();\nif (p.op === 'buscar') {\n  const res = arr(d.page).map(x => ({ id: x['@id'], titulo: x.title, url: x['uri.ui'], caminho: txt(x.path), resumo: String(x.summary || '').slice(0, 300), atualizado: x['date.modified'] }));\n  return [{ json: { operacao: 'buscar', total_encontrado: Number(d['@querycount'] || res.length), resultados: res, dica: res.length ? 'Use operacao=ler com o id para ler o artigo inteiro.' : 'Nada encontrado. Tente termos em inglês ou mais curtos (ex.: \"traffic shaping\", \"AutoVPN\", \"RF profile\").' } }];\n}\nif (p.op === 'listar') {\n  const res = arr(d['page.subpage']).map(x => ({ id: x['@id'], titulo: x.title, url: x['uri.ui'], caminho: txt(x.path), tem_subpaginas: x['@subpages'] === 'true' }));\n  return [{ json: { operacao: 'listar', pagina: p.pagina, total: res.length, subpaginas: res } }];\n}\nconst corpo = arr(d.body).map(b => typeof b === 'string' ? b : txt(b)).join('\\n');\nlet texto = limpa(corpo);\nconst MAX = 15000;\nconst cortado = texto.length > MAX;\nif (cortado) texto = texto.slice(0, MAX) + '\\n\\n[... artigo cortado em ' + MAX + ' caracteres; leia as subpáginas ou o link para o restante]';\nreturn [{ json: { operacao: 'ler', titulo: d['@title'] || '', fonte: 'https://documentation.meraki.com/' + (/^\\d+$/.test(p.pagina) ? '@api/deki/pages/' + p.pagina : p.pagina), cortado, texto } }];"
+      }
+    },
+    {
+      "id": "b25f0c51-d06e-4039-b345-c4758590cb43",
+      "name": "Devolve erro",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e",
+              "name": "erro",
+              "type": "string",
+              "value": "={{ $json.erro }}"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Recebe consulta à documentação": {
+      "main": [
+        [
+          {
+            "node": "Prepara chamada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara chamada": {
+      "main": [
+        [
+          {
+            "node": "Pedido válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedido válido?": {
+      "main": [
+        [
+          {
+            "node": "Consulta documentação Meraki",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Devolve erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consulta documentação Meraki": {
+      "main": [
+        [
+          {
+            "node": "Formata resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

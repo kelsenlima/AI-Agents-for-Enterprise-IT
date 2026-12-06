@@ -1,0 +1,1075 @@
+{
+  "name": "Meraki Pulse | Backup de configuração",
+  "nodes": [
+    {
+      "id": "f8249952-8205-4209-9c36-8e3f9241da9f",
+      "name": "Recebe pedido",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "acao",
+              "type": "string"
+            },
+            {
+              "name": "unidade",
+              "type": "string"
+            },
+            {
+              "name": "backup_id",
+              "type": "string"
+            },
+            {
+              "name": "secao",
+              "type": "string"
+            },
+            {
+              "name": "motivo",
+              "type": "string"
+            },
+            {
+              "name": "tipo",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8f5ad29a-3b47-4390-968d-eb1ca6f90193",
+      "name": "Parâmetros",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Pedido do agente: o que fazer com o backup\nconst e = $('Recebe pedido').first().json || {};\nconst acao = String(e.acao || 'analisar').toLowerCase().trim();\nconst ACOES = ['analisar', 'backup', 'listar', 'detalhar'];\nreturn [{ json: { acao: ACOES.includes(acao) ? acao : 'invalida', acao_pedida: acao, unidade: String(e.unidade || '').trim(), backup_id: String(e.backup_id || '').trim(), secao: String(e.secao || '').trim(), motivo: String(e.motivo || '').trim(), tipo: String(e.tipo || 'manual').trim() || 'manual' } }];"
+      }
+    },
+    {
+      "id": "d00b4398-1d10-4850-b3b6-4959e46d97d3",
+      "name": "Roteia ação",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "913fd2b1-ec4b-452f-8bb7-f7924f73b57c",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "analisar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "analisar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "33a6d75d-e373-4006-b0ee-0ec30285d7a4",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "backup",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "backup"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "10e33693-7116-47e6-a272-1e2f517b377b",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "listar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "listar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d0699954-09f1-4a53-a70c-6a2cad461a41",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "detalhar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "detalhar"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "041d63a2-7adf-4c4b-8db0-1c8aea278845",
+      "name": "Redes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        -100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "ae6321c0-fb0d-4d40-ad28-289159eee214",
+      "name": "Monta leituras",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Catálogo de configurações Meraki (backup e restauração) ----------\nconst ORG = '<ORG_ID>';\nconst API = 'https://api.meraki.com/api/v1';\n// t: obj (um objeto, restaura com PUT) | lista (itens casados pela chave). so_leitura: guardado, não restaurado.\nconst CAT = [\n  { s: 'network_info', p: '', prod: '*', t: 'obj', nome: 'Dados da network (nome, fuso, tags)', pick: ['name', 'timeZone', 'tags', 'notes'] },\n  { s: 'network_group_policies', p: '/groupPolicies', prod: '*', t: 'lista', nome: 'Group policies', chave: 'name', id: 'groupPolicyId', ro: ['groupPolicyId'] },\n  { s: 'network_syslog', p: '/syslogServers', prod: '*', t: 'obj', nome: 'Servidores syslog' },\n  { s: 'network_snmp', p: '/snmp', prod: '*', t: 'obj', nome: 'SNMP' },\n  { s: 'network_alerts', p: '/alerts/settings', prod: '*', t: 'obj', nome: 'Alertas' },\n  { s: 'network_traffic_analysis', p: '/trafficAnalysis', prod: '*', t: 'obj', nome: 'Análise de tráfego' },\n  { s: 'network_netflow', p: '/netflow', prod: '*', t: 'obj', nome: 'NetFlow' },\n  { s: 'network_firmware', p: '/firmwareUpgrades', prod: '*', t: 'obj', nome: 'Firmware (janela e versões)', so_leitura: true },\n  { s: 'network_devices', p: '/devices', prod: '*', t: 'lista', nome: 'Equipamentos (nome, tags, endereço)', chave: 'serial', id: 'serial', abs: (id) => '/devices/' + id, pick: ['name', 'tags', 'address', 'notes', 'lat', 'lng'], semCriar: true, semRemover: true },\n  { s: 'appliance_vlans_settings', p: '/appliance/vlans/settings', prod: 'appliance', t: 'obj', nome: 'VLANs ligadas/desligadas' },\n  { s: 'appliance_vlans', p: '/appliance/vlans', prod: 'appliance', t: 'lista', nome: 'VLANs e DHCP', chave: 'id', id: 'id', ro: ['id', 'networkId', 'interfaceId', 'mask', 'cidr'] },\n  { s: 'appliance_ports', p: '/appliance/ports', prod: 'appliance', t: 'lista', nome: 'Portas LAN do MX', chave: 'number', id: 'number', ro: ['number'], semCriar: true, semRemover: true },\n  { s: 'appliance_static_routes', p: '/appliance/staticRoutes', prod: 'appliance', t: 'lista', nome: 'Rotas estáticas', chave: 'subnet', id: 'id', ro: ['id', 'networkId', 'ipVersion'] },\n  { s: 'appliance_firewall_l3', p: '/appliance/firewall/l3FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L3 (saída)', semDefault: true },\n  { s: 'appliance_firewall_l7', p: '/appliance/firewall/l7FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L7' },\n  { s: 'appliance_firewall_inbound', p: '/appliance/firewall/inboundFirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall de entrada', semDefault: true },\n  { s: 'appliance_port_forwarding', p: '/appliance/firewall/portForwardingRules', prod: 'appliance', t: 'obj', nome: 'Port forwarding' },\n  { s: 'appliance_nat_1_1', p: '/appliance/firewall/oneToOneNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:1' },\n  { s: 'appliance_nat_1_n', p: '/appliance/firewall/oneToManyNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:N' },\n  { s: 'appliance_content_filtering', p: '/appliance/contentFiltering', prod: 'appliance', t: 'obj', nome: 'Filtro de conteúdo', cf: true },\n  { s: 'appliance_intrusion', p: '/appliance/security/intrusion', prod: 'appliance', t: 'obj', nome: 'IDS/IPS' },\n  { s: 'appliance_malware', p: '/appliance/security/malware', prod: 'appliance', t: 'obj', nome: 'AMP (malware)' },\n  { s: 'appliance_shaping_global', p: '/appliance/trafficShaping', prod: 'appliance', t: 'obj', nome: 'Limite global por cliente' },\n  { s: 'appliance_shaping_rules', p: '/appliance/trafficShaping/rules', prod: 'appliance', t: 'obj', nome: 'Regras de traffic shaping' },\n  { s: 'appliance_uplink_bandwidth', p: '/appliance/trafficShaping/uplinkBandwidth', prod: 'appliance', t: 'obj', nome: 'Banda das WANs' },\n  { s: 'appliance_performance_classes', p: '/appliance/trafficShaping/customPerformanceClasses', prod: 'appliance', t: 'lista', nome: 'Classes de desempenho SD-WAN', chave: 'name', id: 'customPerformanceClassId', ro: ['customPerformanceClassId'] },\n  { s: 'appliance_uplink_selection', p: '/appliance/trafficShaping/uplinkSelection', prod: 'appliance', t: 'obj', nome: 'SD-WAN (WAN principal, failover, balanceamento)' },\n  { s: 'appliance_vpn_site_to_site', p: '/appliance/vpn/siteToSiteVpn', prod: 'appliance', t: 'obj', nome: 'AutoVPN (hubs e redes)' },\n  { s: 'appliance_vpn_bgp', p: '/appliance/vpn/bgp', prod: 'appliance', t: 'obj', nome: 'BGP da VPN' },\n  { s: 'appliance_settings', p: '/appliance/settings', prod: 'appliance', t: 'obj', nome: 'Ajustes gerais do MX', ro: ['dynamicDns.url'] },\n  { s: 'appliance_warm_spare', p: '/appliance/warmSpare', prod: 'appliance', t: 'obj', nome: 'Warm spare (HA)', so_leitura: true },\n  { s: 'wireless_settings', p: '/wireless/settings', prod: 'wireless', t: 'obj', nome: 'Ajustes gerais do Wi-Fi', ro: ['regulatoryDomain'] },\n  { s: 'wireless_rf_profiles', p: '/wireless/rfProfiles', prod: 'wireless', t: 'lista', nome: 'Perfis de RF', chave: 'name', id: 'id', ro: ['id', 'networkId', 'isIndoorDefault', 'isOutdoorDefault'] },\n  { s: 'wireless_ssids', p: '/wireless/ssids', prod: 'wireless', t: 'lista', nome: 'Redes Wi-Fi (SSIDs)', chave: 'number', id: 'number', ro: ['number', 'ssidAdminAccessible', 'adminSplashUrl', 'splashUrl', 'localAuth'], semCriar: true, semRemover: true }\n];\nconst CAT_SSID = [\n  { suf: 'l3', p: (n) => '/wireless/ssids/' + n + '/firewall/l3FirewallRules', t: 'obj', nome: 'Firewall L3 do SSID', ssidL3: true },\n  { suf: 'l7', p: (n) => '/wireless/ssids/' + n + '/firewall/l7FirewallRules', t: 'obj', nome: 'Firewall L7 do SSID' },\n  { suf: 'shaping', p: (n) => '/wireless/ssids/' + n + '/trafficShaping/rules', t: 'obj', nome: 'Traffic shaping do SSID' }\n];\nconst CAT_ORG = [\n  { s: 'org_vpn_firewall', abs: '/organizations/' + ORG + '/appliance/vpn/vpnFirewallRules', t: 'obj', nome: 'Firewall do AutoVPN (organização)', semDefault: true },\n  { s: 'org_third_party_vpn', abs: '/organizations/' + ORG + '/appliance/vpn/thirdPartyVPNPeers', t: 'obj', nome: 'VPNs com terceiros (organização)' },\n  { s: 'org_policy_objects', abs: '/organizations/' + ORG + '/policyObjects', t: 'lista', nome: 'Policy objects (organização)', so_leitura: true },\n  { s: 'org_policy_object_groups', abs: '/organizations/' + ORG + '/policyObjects/groups', t: 'lista', nome: 'Grupos de policy objects (organização)', so_leitura: true }\n];\nconst specDe = (secao) => {\n  const m = String(secao).match(/^wireless_ssid_(\\d+)_(l3|l7|shaping)$/);\n  if (m) { const c = CAT_SSID.find(x => x.suf === m[2]); return Object.assign({}, c, { s: secao, ssid: Number(m[1]), nome: c.nome + ' ' + m[1] }); }\n  return CAT.find(x => x.s === secao) || CAT_ORG.find(x => x.s === secao) || null;\n};\n// ---------- utilidades ----------\nconst estavel = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((a, kk) => { a[kk] = x[kk]; return a; }, {}) : x);\nconst hashTxt = (str) => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, <ID>); h2 = Math.imul(h2 ^ ch, <ID>); } h1 = Math.imul(h1 ^ (h1 >>> 16), <ID>) ^ Math.imul(h2 ^ (h2 >>> 13), <ID>); h2 = Math.imul(h2 ^ (h2 >>> 16), <ID>) ^ Math.imul(h1 ^ (h1 >>> 13), <ID>); return (<ID> * (<ID> & h2) + (h1 >>> 0)).toString(16); };\nconst SEGREDO = /psk|secret|password|passphrase|communityString|sharedSecret|privateKey/i;\nconst mascarar = (v) => { if (Array.isArray(v)) return v.map(mascarar); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) ? '••••' : mascarar(v[k]); return o; } return v; };\nconst temSegredo = (v) => { if (Array.isArray(v)) return v.some(temSegredo); if (v && typeof v === 'object') return Object.keys(v).some(k => (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) || temSegredo(v[k])); return false; };\nconst tirar = (o, campos) => { const c = JSON.parse(JSON.stringify(o)); (campos || []).forEach(f => { const ps = f.split('.'); let x = c; for (let i = 0; i < ps.length - 1; i++) { x = x && x[ps[i]]; } if (x) delete x[ps[ps.length - 1]]; }); return c; };\nconst pegar = (o, campos) => { const c = {}; (campos || []).forEach(f => { if (o && o[f] !== undefined) c[f] = o[f]; }); return c; };\nconst semRegraPadrao = (rules) => (rules || []).filter(r => !/^Default rule$/i.test(String(r.comment || '')) && !(r.policy === 'allow' && r.srcCidr === 'Any' && r.destCidr === 'Any' && r.protocol === 'Any' && /default/i.test(String(r.comment || ''))));\n// Corpo \"restaurável\" de uma seção do tipo objeto (também usado para comparar)\nconst corpoObj = (sp, o) => {\n  o = o || {};\n  if (sp.pick) return pegar(o, sp.pick);\n  if (sp.ssidL3) { const lan = (o.rules || []).find(r => r.destCidr === 'Local LAN'); return { rules: semRegraPadrao(o.rules).filter(r => r.destCidr !== 'Local LAN').map(r => { const x = Object.assign({}, r); delete x.ipVer; return x; }), allowLanAccess: lan ? lan.policy === 'allow' : true }; }\n  if (sp.semDefault) { const out = tirar(o, sp.ro); out.rules = semRegraPadrao(o.rules); const d = (o.rules || []).find(r => /^Default rule$/i.test(String(r.comment || ''))); if (d && d.syslogEnabled !== undefined) out.syslogDefaultRule = !!d.syslogEnabled; return out; }\n  if (sp.cf) { const out = tirar(o, sp.ro); out.blockedUrlCategories = (o.blockedUrlCategories || []).map(c => (c && c.id) ? c.id : c); return out; }\n  return tirar(o, sp.ro);\n};\nconst corpoItem = (sp, it) => sp.pick ? pegar(it, sp.pick) : tirar(it, sp.ro);\nconst chaveDe = (sp, it) => String(it && it[sp.chave] !== undefined ? it[sp.chave] : '');\n// Forma normalizada (para comparar backup x atual)\nconst normal = (sp, dado) => {\n  if (sp.t === 'obj') return estavel(corpoObj(sp, dado));\n  const arr = Array.isArray(dado) ? dado : [];\n  return estavel(arr.map(it => [chaveDe(sp, it), corpoItem(sp, it)]).sort((a, b) => a[0] < b[0] ? -1 : 1));\n};\n\n// ---------- Monta a lista de leituras (uma chamada GET por seção) ----------\nconst p = $('Parâmetros').first().json;\nconst redes = $('Redes').all().map(i => i.json).filter(r => r.id);\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst falha = (m) => [{ json: { falha: m } }];\nconst u = norm(p.unidade);\nif (!u) return falha('Informe a unidade (nome da network), \"todas\" ou \"organização\".');\nlet alvo = [], org = false;\nif (u === 'todas') { alvo = redes; org = true; }\nelse if (/^organiza/.test(u)) org = true;\nelse {\n  const exato = redes.filter(r => norm(r.name) === u), parc = redes.filter(r => norm(r.name).includes(u));\n  alvo = exato.length ? exato : parc;\n  if (!alvo.length) return falha('Unidade \"' + p.unidade + '\" não encontrada. Networks: ' + redes.map(r => r.name).join(', '));\n  if (alvo.length > 1) return falha('Mais de uma network combina com \"' + p.unidade + '\": ' + alvo.map(r => r.name).join(', ') + '. Informe o nome completo.');\n}\nconst itens = [];\nfor (const r of alvo) for (const sp of CAT) {\n  if (sp.prod !== '*' && !(r.productTypes || []).includes(sp.prod)) continue;\n  const caminho = '/networks/' + r.id + sp.p;\n  itens.push({ json: { url: API + caminho, secao: sp.s, network_id: r.id, unidade: r.name, caminho } });\n}\nif (org) for (const sp of CAT_ORG) itens.push({ json: { url: API + sp.abs, secao: sp.s, network_id: 'ORG', unidade: 'Organização', caminho: sp.abs } });\nreturn itens;"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ad653f8e-7c15-4b4c-b380-6a157e43b12c",
+      "name": "Leitura válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1140,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4ab31fef-6619-4c72-942e-a7505ee5882b",
+              "leftValue": "={{ !$json.falha }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "4537f72d-7d4a-4825-885a-3bd7961c7557",
+      "name": "Lê configuração",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        -200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1100
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "7960b9a2-cb24-4daf-ae7c-5855e026139f",
+      "name": "Monta leituras do Wi-Fi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Catálogo de configurações Meraki (backup e restauração) ----------\nconst ORG = '<ORG_ID>';\nconst API = 'https://api.meraki.com/api/v1';\n// t: obj (um objeto, restaura com PUT) | lista (itens casados pela chave). so_leitura: guardado, não restaurado.\nconst CAT = [\n  { s: 'network_info', p: '', prod: '*', t: 'obj', nome: 'Dados da network (nome, fuso, tags)', pick: ['name', 'timeZone', 'tags', 'notes'] },\n  { s: 'network_group_policies', p: '/groupPolicies', prod: '*', t: 'lista', nome: 'Group policies', chave: 'name', id: 'groupPolicyId', ro: ['groupPolicyId'] },\n  { s: 'network_syslog', p: '/syslogServers', prod: '*', t: 'obj', nome: 'Servidores syslog' },\n  { s: 'network_snmp', p: '/snmp', prod: '*', t: 'obj', nome: 'SNMP' },\n  { s: 'network_alerts', p: '/alerts/settings', prod: '*', t: 'obj', nome: 'Alertas' },\n  { s: 'network_traffic_analysis', p: '/trafficAnalysis', prod: '*', t: 'obj', nome: 'Análise de tráfego' },\n  { s: 'network_netflow', p: '/netflow', prod: '*', t: 'obj', nome: 'NetFlow' },\n  { s: 'network_firmware', p: '/firmwareUpgrades', prod: '*', t: 'obj', nome: 'Firmware (janela e versões)', so_leitura: true },\n  { s: 'network_devices', p: '/devices', prod: '*', t: 'lista', nome: 'Equipamentos (nome, tags, endereço)', chave: 'serial', id: 'serial', abs: (id) => '/devices/' + id, pick: ['name', 'tags', 'address', 'notes', 'lat', 'lng'], semCriar: true, semRemover: true },\n  { s: 'appliance_vlans_settings', p: '/appliance/vlans/settings', prod: 'appliance', t: 'obj', nome: 'VLANs ligadas/desligadas' },\n  { s: 'appliance_vlans', p: '/appliance/vlans', prod: 'appliance', t: 'lista', nome: 'VLANs e DHCP', chave: 'id', id: 'id', ro: ['id', 'networkId', 'interfaceId', 'mask', 'cidr'] },\n  { s: 'appliance_ports', p: '/appliance/ports', prod: 'appliance', t: 'lista', nome: 'Portas LAN do MX', chave: 'number', id: 'number', ro: ['number'], semCriar: true, semRemover: true },\n  { s: 'appliance_static_routes', p: '/appliance/staticRoutes', prod: 'appliance', t: 'lista', nome: 'Rotas estáticas', chave: 'subnet', id: 'id', ro: ['id', 'networkId', 'ipVersion'] },\n  { s: 'appliance_firewall_l3', p: '/appliance/firewall/l3FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L3 (saída)', semDefault: true },\n  { s: 'appliance_firewall_l7', p: '/appliance/firewall/l7FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L7' },\n  { s: 'appliance_firewall_inbound', p: '/appliance/firewall/inboundFirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall de entrada', semDefault: true },\n  { s: 'appliance_port_forwarding', p: '/appliance/firewall/portForwardingRules', prod: 'appliance', t: 'obj', nome: 'Port forwarding' },\n  { s: 'appliance_nat_1_1', p: '/appliance/firewall/oneToOneNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:1' },\n  { s: 'appliance_nat_1_n', p: '/appliance/firewall/oneToManyNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:N' },\n  { s: 'appliance_content_filtering', p: '/appliance/contentFiltering', prod: 'appliance', t: 'obj', nome: 'Filtro de conteúdo', cf: true },\n  { s: 'appliance_intrusion', p: '/appliance/security/intrusion', prod: 'appliance', t: 'obj', nome: 'IDS/IPS' },\n  { s: 'appliance_malware', p: '/appliance/security/malware', prod: 'appliance', t: 'obj', nome: 'AMP (malware)' },\n  { s: 'appliance_shaping_global', p: '/appliance/trafficShaping', prod: 'appliance', t: 'obj', nome: 'Limite global por cliente' },\n  { s: 'appliance_shaping_rules', p: '/appliance/trafficShaping/rules', prod: 'appliance', t: 'obj', nome: 'Regras de traffic shaping' },\n  { s: 'appliance_uplink_bandwidth', p: '/appliance/trafficShaping/uplinkBandwidth', prod: 'appliance', t: 'obj', nome: 'Banda das WANs' },\n  { s: 'appliance_performance_classes', p: '/appliance/trafficShaping/customPerformanceClasses', prod: 'appliance', t: 'lista', nome: 'Classes de desempenho SD-WAN', chave: 'name', id: 'customPerformanceClassId', ro: ['customPerformanceClassId'] },\n  { s: 'appliance_uplink_selection', p: '/appliance/trafficShaping/uplinkSelection', prod: 'appliance', t: 'obj', nome: 'SD-WAN (WAN principal, failover, balanceamento)' },\n  { s: 'appliance_vpn_site_to_site', p: '/appliance/vpn/siteToSiteVpn', prod: 'appliance', t: 'obj', nome: 'AutoVPN (hubs e redes)' },\n  { s: 'appliance_vpn_bgp', p: '/appliance/vpn/bgp', prod: 'appliance', t: 'obj', nome: 'BGP da VPN' },\n  { s: 'appliance_settings', p: '/appliance/settings', prod: 'appliance', t: 'obj', nome: 'Ajustes gerais do MX', ro: ['dynamicDns.url'] },\n  { s: 'appliance_warm_spare', p: '/appliance/warmSpare', prod: 'appliance', t: 'obj', nome: 'Warm spare (HA)', so_leitura: true },\n  { s: 'wireless_settings', p: '/wireless/settings', prod: 'wireless', t: 'obj', nome: 'Ajustes gerais do Wi-Fi', ro: ['regulatoryDomain'] },\n  { s: 'wireless_rf_profiles', p: '/wireless/rfProfiles', prod: 'wireless', t: 'lista', nome: 'Perfis de RF', chave: 'name', id: 'id', ro: ['id', 'networkId', 'isIndoorDefault', 'isOutdoorDefault'] },\n  { s: 'wireless_ssids', p: '/wireless/ssids', prod: 'wireless', t: 'lista', nome: 'Redes Wi-Fi (SSIDs)', chave: 'number', id: 'number', ro: ['number', 'ssidAdminAccessible', 'adminSplashUrl', 'splashUrl', 'localAuth'], semCriar: true, semRemover: true }\n];\nconst CAT_SSID = [\n  { suf: 'l3', p: (n) => '/wireless/ssids/' + n + '/firewall/l3FirewallRules', t: 'obj', nome: 'Firewall L3 do SSID', ssidL3: true },\n  { suf: 'l7', p: (n) => '/wireless/ssids/' + n + '/firewall/l7FirewallRules', t: 'obj', nome: 'Firewall L7 do SSID' },\n  { suf: 'shaping', p: (n) => '/wireless/ssids/' + n + '/trafficShaping/rules', t: 'obj', nome: 'Traffic shaping do SSID' }\n];\nconst CAT_ORG = [\n  { s: 'org_vpn_firewall', abs: '/organizations/' + ORG + '/appliance/vpn/vpnFirewallRules', t: 'obj', nome: 'Firewall do AutoVPN (organização)', semDefault: true },\n  { s: 'org_third_party_vpn', abs: '/organizations/' + ORG + '/appliance/vpn/thirdPartyVPNPeers', t: 'obj', nome: 'VPNs com terceiros (organização)' },\n  { s: 'org_policy_objects', abs: '/organizations/' + ORG + '/policyObjects', t: 'lista', nome: 'Policy objects (organização)', so_leitura: true },\n  { s: 'org_policy_object_groups', abs: '/organizations/' + ORG + '/policyObjects/groups', t: 'lista', nome: 'Grupos de policy objects (organização)', so_leitura: true }\n];\nconst specDe = (secao) => {\n  const m = String(secao).match(/^wireless_ssid_(\\d+)_(l3|l7|shaping)$/);\n  if (m) { const c = CAT_SSID.find(x => x.suf === m[2]); return Object.assign({}, c, { s: secao, ssid: Number(m[1]), nome: c.nome + ' ' + m[1] }); }\n  return CAT.find(x => x.s === secao) || CAT_ORG.find(x => x.s === secao) || null;\n};\n// ---------- utilidades ----------\nconst estavel = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((a, kk) => { a[kk] = x[kk]; return a; }, {}) : x);\nconst hashTxt = (str) => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, <ID>); h2 = Math.imul(h2 ^ ch, <ID>); } h1 = Math.imul(h1 ^ (h1 >>> 16), <ID>) ^ Math.imul(h2 ^ (h2 >>> 13), <ID>); h2 = Math.imul(h2 ^ (h2 >>> 16), <ID>) ^ Math.imul(h1 ^ (h1 >>> 13), <ID>); return (<ID> * (<ID> & h2) + (h1 >>> 0)).toString(16); };\nconst SEGREDO = /psk|secret|password|passphrase|communityString|sharedSecret|privateKey/i;\nconst mascarar = (v) => { if (Array.isArray(v)) return v.map(mascarar); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) ? '••••' : mascarar(v[k]); return o; } return v; };\nconst temSegredo = (v) => { if (Array.isArray(v)) return v.some(temSegredo); if (v && typeof v === 'object') return Object.keys(v).some(k => (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) || temSegredo(v[k])); return false; };\nconst tirar = (o, campos) => { const c = JSON.parse(JSON.stringify(o)); (campos || []).forEach(f => { const ps = f.split('.'); let x = c; for (let i = 0; i < ps.length - 1; i++) { x = x && x[ps[i]]; } if (x) delete x[ps[ps.length - 1]]; }); return c; };\nconst pegar = (o, campos) => { const c = {}; (campos || []).forEach(f => { if (o && o[f] !== undefined) c[f] = o[f]; }); return c; };\nconst semRegraPadrao = (rules) => (rules || []).filter(r => !/^Default rule$/i.test(String(r.comment || '')) && !(r.policy === 'allow' && r.srcCidr === 'Any' && r.destCidr === 'Any' && r.protocol === 'Any' && /default/i.test(String(r.comment || ''))));\n// Corpo \"restaurável\" de uma seção do tipo objeto (também usado para comparar)\nconst corpoObj = (sp, o) => {\n  o = o || {};\n  if (sp.pick) return pegar(o, sp.pick);\n  if (sp.ssidL3) { const lan = (o.rules || []).find(r => r.destCidr === 'Local LAN'); return { rules: semRegraPadrao(o.rules).filter(r => r.destCidr !== 'Local LAN').map(r => { const x = Object.assign({}, r); delete x.ipVer; return x; }), allowLanAccess: lan ? lan.policy === 'allow' : true }; }\n  if (sp.semDefault) { const out = tirar(o, sp.ro); out.rules = semRegraPadrao(o.rules); const d = (o.rules || []).find(r => /^Default rule$/i.test(String(r.comment || ''))); if (d && d.syslogEnabled !== undefined) out.syslogDefaultRule = !!d.syslogEnabled; return out; }\n  if (sp.cf) { const out = tirar(o, sp.ro); out.blockedUrlCategories = (o.blockedUrlCategories || []).map(c => (c && c.id) ? c.id : c); return out; }\n  return tirar(o, sp.ro);\n};\nconst corpoItem = (sp, it) => sp.pick ? pegar(it, sp.pick) : tirar(it, sp.ro);\nconst chaveDe = (sp, it) => String(it && it[sp.chave] !== undefined ? it[sp.chave] : '');\n// Forma normalizada (para comparar backup x atual)\nconst normal = (sp, dado) => {\n  if (sp.t === 'obj') return estavel(corpoObj(sp, dado));\n  const arr = Array.isArray(dado) ? dado : [];\n  return estavel(arr.map(it => [chaveDe(sp, it), corpoItem(sp, it)]).sort((a, b) => a[0] < b[0] ? -1 : 1));\n};\n\n// ---------- Para cada SSID configurado: firewall L3, L7 e traffic shaping ----------\nconst L1 = $('Monta leituras').all().map(i => i.json), R1 = $('Lê configuração').all().map(i => i.json);\nconst out = [];\nL1.forEach((l, i) => {\n  if (l.secao !== 'wireless_ssids') return;\n  const b = R1[i] && R1[i].body; if (!Array.isArray(b)) return;\n  b.filter(s => !/^Unconfigured SSID/i.test(s.name || '')).forEach(s => CAT_SSID.forEach(c => {\n    const caminho = '/networks/' + l.network_id + c.p(s.number);\n    out.push({ json: { url: API + caminho, secao: 'wireless_ssid_' + s.number + '_' + c.suf, network_id: l.network_id, unidade: l.unidade, caminho } });\n  }));\n});\nif (!out.length) out.push({ json: { url: API + '/organizations/' + ORG, secao: '__nada__' } });\nreturn out;"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "9556d810-0537-458d-ad4b-b48572621cab",
+      "name": "Lê configuração do Wi-Fi",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1800,
+        -200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1100
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "d260e8b2-45a9-4953-b322-6b364e04a072",
+      "name": "Backups anteriores",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2020,
+        -200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_backups"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "1fb972bf-d069-4f6e-95d2-d9d462f91406",
+      "name": "Prepara comparação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "// Último backup de cada network (para dizer o que mudou desde então)\nconst c = $('Backups anteriores').all().map(i => i.json).filter(x => x.backup_id && x.status !== 'erro');\nconst nets = [...new Set($('Monta leituras').all().map(i => i.json.network_id))];\nconst ids = new Set();\nnets.forEach(n => { const l = c.filter(x => x.network_id === n).sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)))[0]; if (l) ids.add(l.backup_id); });\nreturn ids.size ? [...ids].map(b => ({ json: { backup_id: b } })) : [{ json: { backup_id: '__nenhum__' } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "b1ef698d-f21d-477d-8554-abe3c9415712",
+      "name": "Seções anteriores",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2460,
+        -200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_backup_secoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "backup_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.backup_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "bb56350e-42ec-4696-b90d-76ffe3157eb0",
+      "name": "Consolida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2680,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Catálogo de configurações Meraki (backup e restauração) ----------\nconst ORG = '<ORG_ID>';\nconst API = 'https://api.meraki.com/api/v1';\n// t: obj (um objeto, restaura com PUT) | lista (itens casados pela chave). so_leitura: guardado, não restaurado.\nconst CAT = [\n  { s: 'network_info', p: '', prod: '*', t: 'obj', nome: 'Dados da network (nome, fuso, tags)', pick: ['name', 'timeZone', 'tags', 'notes'] },\n  { s: 'network_group_policies', p: '/groupPolicies', prod: '*', t: 'lista', nome: 'Group policies', chave: 'name', id: 'groupPolicyId', ro: ['groupPolicyId'] },\n  { s: 'network_syslog', p: '/syslogServers', prod: '*', t: 'obj', nome: 'Servidores syslog' },\n  { s: 'network_snmp', p: '/snmp', prod: '*', t: 'obj', nome: 'SNMP' },\n  { s: 'network_alerts', p: '/alerts/settings', prod: '*', t: 'obj', nome: 'Alertas' },\n  { s: 'network_traffic_analysis', p: '/trafficAnalysis', prod: '*', t: 'obj', nome: 'Análise de tráfego' },\n  { s: 'network_netflow', p: '/netflow', prod: '*', t: 'obj', nome: 'NetFlow' },\n  { s: 'network_firmware', p: '/firmwareUpgrades', prod: '*', t: 'obj', nome: 'Firmware (janela e versões)', so_leitura: true },\n  { s: 'network_devices', p: '/devices', prod: '*', t: 'lista', nome: 'Equipamentos (nome, tags, endereço)', chave: 'serial', id: 'serial', abs: (id) => '/devices/' + id, pick: ['name', 'tags', 'address', 'notes', 'lat', 'lng'], semCriar: true, semRemover: true },\n  { s: 'appliance_vlans_settings', p: '/appliance/vlans/settings', prod: 'appliance', t: 'obj', nome: 'VLANs ligadas/desligadas' },\n  { s: 'appliance_vlans', p: '/appliance/vlans', prod: 'appliance', t: 'lista', nome: 'VLANs e DHCP', chave: 'id', id: 'id', ro: ['id', 'networkId', 'interfaceId', 'mask', 'cidr'] },\n  { s: 'appliance_ports', p: '/appliance/ports', prod: 'appliance', t: 'lista', nome: 'Portas LAN do MX', chave: 'number', id: 'number', ro: ['number'], semCriar: true, semRemover: true },\n  { s: 'appliance_static_routes', p: '/appliance/staticRoutes', prod: 'appliance', t: 'lista', nome: 'Rotas estáticas', chave: 'subnet', id: 'id', ro: ['id', 'networkId', 'ipVersion'] },\n  { s: 'appliance_firewall_l3', p: '/appliance/firewall/l3FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L3 (saída)', semDefault: true },\n  { s: 'appliance_firewall_l7', p: '/appliance/firewall/l7FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L7' },\n  { s: 'appliance_firewall_inbound', p: '/appliance/firewall/inboundFirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall de entrada', semDefault: true },\n  { s: 'appliance_port_forwarding', p: '/appliance/firewall/portForwardingRules', prod: 'appliance', t: 'obj', nome: 'Port forwarding' },\n  { s: 'appliance_nat_1_1', p: '/appliance/firewall/oneToOneNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:1' },\n  { s: 'appliance_nat_1_n', p: '/appliance/firewall/oneToManyNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:N' },\n  { s: 'appliance_content_filtering', p: '/appliance/contentFiltering', prod: 'appliance', t: 'obj', nome: 'Filtro de conteúdo', cf: true },\n  { s: 'appliance_intrusion', p: '/appliance/security/intrusion', prod: 'appliance', t: 'obj', nome: 'IDS/IPS' },\n  { s: 'appliance_malware', p: '/appliance/security/malware', prod: 'appliance', t: 'obj', nome: 'AMP (malware)' },\n  { s: 'appliance_shaping_global', p: '/appliance/trafficShaping', prod: 'appliance', t: 'obj', nome: 'Limite global por cliente' },\n  { s: 'appliance_shaping_rules', p: '/appliance/trafficShaping/rules', prod: 'appliance', t: 'obj', nome: 'Regras de traffic shaping' },\n  { s: 'appliance_uplink_bandwidth', p: '/appliance/trafficShaping/uplinkBandwidth', prod: 'appliance', t: 'obj', nome: 'Banda das WANs' },\n  { s: 'appliance_performance_classes', p: '/appliance/trafficShaping/customPerformanceClasses', prod: 'appliance', t: 'lista', nome: 'Classes de desempenho SD-WAN', chave: 'name', id: 'customPerformanceClassId', ro: ['customPerformanceClassId'] },\n  { s: 'appliance_uplink_selection', p: '/appliance/trafficShaping/uplinkSelection', prod: 'appliance', t: 'obj', nome: 'SD-WAN (WAN principal, failover, balanceamento)' },\n  { s: 'appliance_vpn_site_to_site', p: '/appliance/vpn/siteToSiteVpn', prod: 'appliance', t: 'obj', nome: 'AutoVPN (hubs e redes)' },\n  { s: 'appliance_vpn_bgp', p: '/appliance/vpn/bgp', prod: 'appliance', t: 'obj', nome: 'BGP da VPN' },\n  { s: 'appliance_settings', p: '/appliance/settings', prod: 'appliance', t: 'obj', nome: 'Ajustes gerais do MX', ro: ['dynamicDns.url'] },\n  { s: 'appliance_warm_spare', p: '/appliance/warmSpare', prod: 'appliance', t: 'obj', nome: 'Warm spare (HA)', so_leitura: true },\n  { s: 'wireless_settings', p: '/wireless/settings', prod: 'wireless', t: 'obj', nome: 'Ajustes gerais do Wi-Fi', ro: ['regulatoryDomain'] },\n  { s: 'wireless_rf_profiles', p: '/wireless/rfProfiles', prod: 'wireless', t: 'lista', nome: 'Perfis de RF', chave: 'name', id: 'id', ro: ['id', 'networkId', 'isIndoorDefault', 'isOutdoorDefault'] },\n  { s: 'wireless_ssids', p: '/wireless/ssids', prod: 'wireless', t: 'lista', nome: 'Redes Wi-Fi (SSIDs)', chave: 'number', id: 'number', ro: ['number', 'ssidAdminAccessible', 'adminSplashUrl', 'splashUrl', 'localAuth'], semCriar: true, semRemover: true }\n];\nconst CAT_SSID = [\n  { suf: 'l3', p: (n) => '/wireless/ssids/' + n + '/firewall/l3FirewallRules', t: 'obj', nome: 'Firewall L3 do SSID', ssidL3: true },\n  { suf: 'l7', p: (n) => '/wireless/ssids/' + n + '/firewall/l7FirewallRules', t: 'obj', nome: 'Firewall L7 do SSID' },\n  { suf: 'shaping', p: (n) => '/wireless/ssids/' + n + '/trafficShaping/rules', t: 'obj', nome: 'Traffic shaping do SSID' }\n];\nconst CAT_ORG = [\n  { s: 'org_vpn_firewall', abs: '/organizations/' + ORG + '/appliance/vpn/vpnFirewallRules', t: 'obj', nome: 'Firewall do AutoVPN (organização)', semDefault: true },\n  { s: 'org_third_party_vpn', abs: '/organizations/' + ORG + '/appliance/vpn/thirdPartyVPNPeers', t: 'obj', nome: 'VPNs com terceiros (organização)' },\n  { s: 'org_policy_objects', abs: '/organizations/' + ORG + '/policyObjects', t: 'lista', nome: 'Policy objects (organização)', so_leitura: true },\n  { s: 'org_policy_object_groups', abs: '/organizations/' + ORG + '/policyObjects/groups', t: 'lista', nome: 'Grupos de policy objects (organização)', so_leitura: true }\n];\nconst specDe = (secao) => {\n  const m = String(secao).match(/^wireless_ssid_(\\d+)_(l3|l7|shaping)$/);\n  if (m) { const c = CAT_SSID.find(x => x.suf === m[2]); return Object.assign({}, c, { s: secao, ssid: Number(m[1]), nome: c.nome + ' ' + m[1] }); }\n  return CAT.find(x => x.s === secao) || CAT_ORG.find(x => x.s === secao) || null;\n};\n// ---------- utilidades ----------\nconst estavel = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((a, kk) => { a[kk] = x[kk]; return a; }, {}) : x);\nconst hashTxt = (str) => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, <ID>); h2 = Math.imul(h2 ^ ch, <ID>); } h1 = Math.imul(h1 ^ (h1 >>> 16), <ID>) ^ Math.imul(h2 ^ (h2 >>> 13), <ID>); h2 = Math.imul(h2 ^ (h2 >>> 16), <ID>) ^ Math.imul(h1 ^ (h1 >>> 13), <ID>); return (<ID> * (<ID> & h2) + (h1 >>> 0)).toString(16); };\nconst SEGREDO = /psk|secret|password|passphrase|communityString|sharedSecret|privateKey/i;\nconst mascarar = (v) => { if (Array.isArray(v)) return v.map(mascarar); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) ? '••••' : mascarar(v[k]); return o; } return v; };\nconst temSegredo = (v) => { if (Array.isArray(v)) return v.some(temSegredo); if (v && typeof v === 'object') return Object.keys(v).some(k => (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) || temSegredo(v[k])); return false; };\nconst tirar = (o, campos) => { const c = JSON.parse(JSON.stringify(o)); (campos || []).forEach(f => { const ps = f.split('.'); let x = c; for (let i = 0; i < ps.length - 1; i++) { x = x && x[ps[i]]; } if (x) delete x[ps[ps.length - 1]]; }); return c; };\nconst pegar = (o, campos) => { const c = {}; (campos || []).forEach(f => { if (o && o[f] !== undefined) c[f] = o[f]; }); return c; };\nconst semRegraPadrao = (rules) => (rules || []).filter(r => !/^Default rule$/i.test(String(r.comment || '')) && !(r.policy === 'allow' && r.srcCidr === 'Any' && r.destCidr === 'Any' && r.protocol === 'Any' && /default/i.test(String(r.comment || ''))));\n// Corpo \"restaurável\" de uma seção do tipo objeto (também usado para comparar)\nconst corpoObj = (sp, o) => {\n  o = o || {};\n  if (sp.pick) return pegar(o, sp.pick);\n  if (sp.ssidL3) { const lan = (o.rules || []).find(r => r.destCidr === 'Local LAN'); return { rules: semRegraPadrao(o.rules).filter(r => r.destCidr !== 'Local LAN').map(r => { const x = Object.assign({}, r); delete x.ipVer; return x; }), allowLanAccess: lan ? lan.policy === 'allow' : true }; }\n  if (sp.semDefault) { const out = tirar(o, sp.ro); out.rules = semRegraPadrao(o.rules); const d = (o.rules || []).find(r => /^Default rule$/i.test(String(r.comment || ''))); if (d && d.syslogEnabled !== undefined) out.syslogDefaultRule = !!d.syslogEnabled; return out; }\n  if (sp.cf) { const out = tirar(o, sp.ro); out.blockedUrlCategories = (o.blockedUrlCategories || []).map(c => (c && c.id) ? c.id : c); return out; }\n  return tirar(o, sp.ro);\n};\nconst corpoItem = (sp, it) => sp.pick ? pegar(it, sp.pick) : tirar(it, sp.ro);\nconst chaveDe = (sp, it) => String(it && it[sp.chave] !== undefined ? it[sp.chave] : '');\n// Forma normalizada (para comparar backup x atual)\nconst normal = (sp, dado) => {\n  if (sp.t === 'obj') return estavel(corpoObj(sp, dado));\n  const arr = Array.isArray(dado) ? dado : [];\n  return estavel(arr.map(it => [chaveDe(sp, it), corpoItem(sp, it)]).sort((a, b) => a[0] < b[0] ? -1 : 1));\n};\n\n// ---------- Consolida as leituras, compara com o último backup e aponta boas práticas ----------\nconst p = $('Parâmetros').first().json;\nconst TZ = 'America/Sao_Paulo';\nconst agora = $now.setZone(TZ);\nconst L1 = $('Monta leituras').all().map(i => i.json), R1 = $('Lê configuração').all().map(i => i.json);\nconst L2 = $('Monta leituras do Wi-Fi').all().map(i => i.json), R2 = $('Lê configuração do Wi-Fi').all().map(i => i.json);\nconst pares = L1.map((l, i) => [l, R1[i]]).concat(L2.map((l, i) => [l, R2[i]])).filter(([l]) => l.secao && l.secao !== '__nada__');\nconst anteriores = $('Seções anteriores').all().map(i => i.json).filter(x => x.secao);\nconst cab = $('Backups anteriores').all().map(i => i.json).filter(x => x.backup_id && x.status !== 'erro');\nconst bid = 'BKP-' + agora.toFormat('yyyyMMddHHmmss');\nconst secoes = [], porRede = {};\nfor (const [l, r] of pares) {\n  const pr = porRede[l.network_id] = porRede[l.network_id] || { network_id: l.network_id, unidade: l.unidade, lidas: 0, gravar: 0, falhas: [], nao_aplicavel: [], alteradas: [], novas: [], com_senha: [], fatos: {} };\n  pr.lidas++;\n  const sp = specDe(l.secao) || { nome: l.secao, t: 'obj' };\n  if (!r || r.error || r.body === undefined) {\n    const msg = String((r && r.error && (r.error.message || r.error.description)) || 'sem resposta');\n    const cod = (msg.match(/(\\d{3})/) || [])[1];\n    if (['400', '404'].includes(cod) || /not supported|not enabled|unsupported|does not have|bad request/i.test(msg)) pr.nao_aplicavel.push(sp.nome);\n    else pr.falhas.push(sp.nome + ': ' + msg.slice(0, 120));\n    continue;\n  }\n  const body = r.body;\n  const conteudo = JSON.stringify(body);\n  const h = hashTxt(normal(sp, body));\n  const prev = anteriores.find(a => a.network_id === l.network_id && a.secao === l.secao);\n  if (prev && prev.hash !== h) pr.alteradas.push(sp.nome); else if (!prev && anteriores.some(a => a.network_id === l.network_id)) pr.novas.push(sp.nome);\n  if (temSegredo(body)) pr.com_senha.push(sp.nome);\n  if (l.secao === 'appliance_vlans' && Array.isArray(body)) pr.fatos.vlans = body.length;\n  if (l.secao === 'appliance_firewall_l3') pr.fatos.regras_firewall_l3 = semRegraPadrao(body.rules).length;\n  if (l.secao === 'appliance_shaping_rules') pr.fatos.regras_shaping = (body.rules || []).length;\n  if (l.secao === 'wireless_ssids' && Array.isArray(body)) pr.fatos.ssids_ativos = body.filter(s => s.enabled).map(s => s.name).join(', ') || 'nenhum';\n  if (l.secao === 'network_devices' && Array.isArray(body)) pr.fatos.equipamentos = body.length;\n  if (l.secao === 'appliance_uplink_selection') pr.fatos.sdwan = 'principal ' + body.defaultUplink + (body.loadBalancingEnabled ? ', balanceamento ligado' : '') + (body.activeActiveAutoVpnEnabled ? ', ativo-ativo ligado' : '');\n  pr.gravar++;\n  secoes.push({ backup_id: bid, network_id: l.network_id, unidade: l.unidade, secao: l.secao, caminho: l.caminho, hash: h, conteudo, criado_em: agora.toISO(), tamanho: conteudo.length });\n}\nconst resumo = Object.values(porRede).map(pr => {\n  const ult = cab.filter(x => x.network_id === pr.network_id).sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)))[0];\n  const dias = ult ? Math.floor(agora.diff(DateTime.fromISO(ult.criado_em), 'days').days) : null;\n  const achados = [];\n  if (!ult) achados.push('Nunca teve backup: recomendo fazer agora (é a base para qualquer restauração).');\n  else if (!pr.alteradas.length && !pr.novas.length) achados.push('Nada mudou desde o último backup (' + ult.backup_id + ', há ' + dias + ' dia(s)). Um novo backup é opcional.');\n  else achados.push(pr.alteradas.length + ' seção(ões) mudaram desde o último backup (' + ult.backup_id + ', há ' + dias + ' dia(s)): ' + pr.alteradas.concat(pr.novas).join(', ') + '. Recomendo fazer backup agora.');\n  if (pr.falhas.length) achados.push('Falha ao ler ' + pr.falhas.length + ' seção(ões); tente de novo em alguns minutos: ' + pr.falhas.join(' | '));\n  if (pr.com_senha.length) achados.push('Contém senhas em: ' + pr.com_senha.join(', ') + '. Elas são gravadas na tabela meraki_backup_secoes (acesso restrito ao projeto ITOps) e nunca aparecem no chat nem nos e-mails.');\n  return { unidade: pr.unidade, network_id: pr.network_id, secoes_lidas: pr.lidas, secoes_para_gravar: pr.gravar, nao_se_aplica: pr.nao_aplicavel, falhas: pr.falhas, alteradas_desde_ultimo: pr.alteradas, ultimo_backup: ult ? ult.backup_id + ' (' + DateTime.fromISO(ult.criado_em).setZone(TZ).toFormat('dd/MM/yyyy HH:mm') + ')' : 'nenhum', fatos: pr.fatos, achados };\n});\nconst cabecalhos = Object.values(porRede).map(pr => ({ backup_id: bid, tipo: p.tipo, unidade: pr.unidade, network_id: pr.network_id, motivo: p.motivo || 'Backup sob demanda', criado_em: agora.toISO(), secoes_lidas: pr.lidas, secoes_gravadas: pr.gravar, falhas: pr.falhas.length, resumo: (pr.gravar + ' seções gravadas' + (pr.falhas.length ? ', ' + pr.falhas.length + ' falhas' : '') + (pr.alteradas.length ? '; mudou: ' + pr.alteradas.join(', ') : '')).slice(0, 900), status: pr.falhas.length ? 'parcial' : 'ok' }));\nreturn [{ json: { acao: p.acao, backup_id: bid, gravar: p.acao === 'backup' && secoes.length > 0, secoes, cabecalhos, resumo } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "044581aa-cdc4-4f53-8f1a-41dc5488fabe",
+      "name": "Gravar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2900,
+        -200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f5e12e2e-914f-4402-91cf-1cd53c6e8719",
+              "leftValue": "={{ $json.gravar }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "a558f1e4-0c26-4f96-988e-556cbe4792c1",
+      "name": "Linhas das seções",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        -300
+      ],
+      "parameters": {
+        "jsCode": "return $('Consolida').first().json.secoes.map(s => ({ json: s }));"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "6458cef7-b578-4112-b13a-9ec5f1609c19",
+      "name": "Grava seções",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3340,
+        -300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_backup_secoes"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "backup_id",
+              "displayName": "backup_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "network_id",
+              "displayName": "network_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "secao",
+              "displayName": "secao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "caminho",
+              "displayName": "caminho",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hash",
+              "displayName": "hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "conteudo",
+              "displayName": "conteudo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "criado_em",
+              "displayName": "criado_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tamanho",
+              "displayName": "tamanho",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "68477dd3-6822-4a0c-a620-0302fe60a242",
+      "name": "Linha do cabeçalho",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3560,
+        -300
+      ],
+      "parameters": {
+        "jsCode": "return $('Consolida').first().json.cabecalhos.map(s => ({ json: s }));"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "06ef0042-f1d3-4a41-b318-f8a260522e6b",
+      "name": "Grava cabeçalho",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3780,
+        -300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_backups"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "backup_id",
+              "displayName": "backup_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tipo",
+              "displayName": "tipo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "network_id",
+              "displayName": "network_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "criado_em",
+              "displayName": "criado_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resumo",
+              "displayName": "resumo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "secoes_lidas",
+              "displayName": "secoes_lidas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "secoes_gravadas",
+              "displayName": "secoes_gravadas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "falhas",
+              "displayName": "falhas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f48b2c02-8601-42df-bd5e-82fe3bf8bc8b",
+      "name": "Lista backups",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        150
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_backups"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "90125776-23fa-41f9-aa76-b9dce7e4267f",
+      "name": "Seções do backup",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        330
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_backup_secoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "backup_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Parâmetros').first().json.backup_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "73fdb6af-22cc-41bd-ac1c-518420bac1b6",
+      "name": "Resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4000,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Catálogo de configurações Meraki (backup e restauração) ----------\nconst ORG = '<ORG_ID>';\nconst API = 'https://api.meraki.com/api/v1';\n// t: obj (um objeto, restaura com PUT) | lista (itens casados pela chave). so_leitura: guardado, não restaurado.\nconst CAT = [\n  { s: 'network_info', p: '', prod: '*', t: 'obj', nome: 'Dados da network (nome, fuso, tags)', pick: ['name', 'timeZone', 'tags', 'notes'] },\n  { s: 'network_group_policies', p: '/groupPolicies', prod: '*', t: 'lista', nome: 'Group policies', chave: 'name', id: 'groupPolicyId', ro: ['groupPolicyId'] },\n  { s: 'network_syslog', p: '/syslogServers', prod: '*', t: 'obj', nome: 'Servidores syslog' },\n  { s: 'network_snmp', p: '/snmp', prod: '*', t: 'obj', nome: 'SNMP' },\n  { s: 'network_alerts', p: '/alerts/settings', prod: '*', t: 'obj', nome: 'Alertas' },\n  { s: 'network_traffic_analysis', p: '/trafficAnalysis', prod: '*', t: 'obj', nome: 'Análise de tráfego' },\n  { s: 'network_netflow', p: '/netflow', prod: '*', t: 'obj', nome: 'NetFlow' },\n  { s: 'network_firmware', p: '/firmwareUpgrades', prod: '*', t: 'obj', nome: 'Firmware (janela e versões)', so_leitura: true },\n  { s: 'network_devices', p: '/devices', prod: '*', t: 'lista', nome: 'Equipamentos (nome, tags, endereço)', chave: 'serial', id: 'serial', abs: (id) => '/devices/' + id, pick: ['name', 'tags', 'address', 'notes', 'lat', 'lng'], semCriar: true, semRemover: true },\n  { s: 'appliance_vlans_settings', p: '/appliance/vlans/settings', prod: 'appliance', t: 'obj', nome: 'VLANs ligadas/desligadas' },\n  { s: 'appliance_vlans', p: '/appliance/vlans', prod: 'appliance', t: 'lista', nome: 'VLANs e DHCP', chave: 'id', id: 'id', ro: ['id', 'networkId', 'interfaceId', 'mask', 'cidr'] },\n  { s: 'appliance_ports', p: '/appliance/ports', prod: 'appliance', t: 'lista', nome: 'Portas LAN do MX', chave: 'number', id: 'number', ro: ['number'], semCriar: true, semRemover: true },\n  { s: 'appliance_static_routes', p: '/appliance/staticRoutes', prod: 'appliance', t: 'lista', nome: 'Rotas estáticas', chave: 'subnet', id: 'id', ro: ['id', 'networkId', 'ipVersion'] },\n  { s: 'appliance_firewall_l3', p: '/appliance/firewall/l3FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L3 (saída)', semDefault: true },\n  { s: 'appliance_firewall_l7', p: '/appliance/firewall/l7FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L7' },\n  { s: 'appliance_firewall_inbound', p: '/appliance/firewall/inboundFirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall de entrada', semDefault: true },\n  { s: 'appliance_port_forwarding', p: '/appliance/firewall/portForwardingRules', prod: 'appliance', t: 'obj', nome: 'Port forwarding' },\n  { s: 'appliance_nat_1_1', p: '/appliance/firewall/oneToOneNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:1' },\n  { s: 'appliance_nat_1_n', p: '/appliance/firewall/oneToManyNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:N' },\n  { s: 'appliance_content_filtering', p: '/appliance/contentFiltering', prod: 'appliance', t: 'obj', nome: 'Filtro de conteúdo', cf: true },\n  { s: 'appliance_intrusion', p: '/appliance/security/intrusion', prod: 'appliance', t: 'obj', nome: 'IDS/IPS' },\n  { s: 'appliance_malware', p: '/appliance/security/malware', prod: 'appliance', t: 'obj', nome: 'AMP (malware)' },\n  { s: 'appliance_shaping_global', p: '/appliance/trafficShaping', prod: 'appliance', t: 'obj', nome: 'Limite global por cliente' },\n  { s: 'appliance_shaping_rules', p: '/appliance/trafficShaping/rules', prod: 'appliance', t: 'obj', nome: 'Regras de traffic shaping' },\n  { s: 'appliance_uplink_bandwidth', p: '/appliance/trafficShaping/uplinkBandwidth', prod: 'appliance', t: 'obj', nome: 'Banda das WANs' },\n  { s: 'appliance_performance_classes', p: '/appliance/trafficShaping/customPerformanceClasses', prod: 'appliance', t: 'lista', nome: 'Classes de desempenho SD-WAN', chave: 'name', id: 'customPerformanceClassId', ro: ['customPerformanceClassId'] },\n  { s: 'appliance_uplink_selection', p: '/appliance/trafficShaping/uplinkSelection', prod: 'appliance', t: 'obj', nome: 'SD-WAN (WAN principal, failover, balanceamento)' },\n  { s: 'appliance_vpn_site_to_site', p: '/appliance/vpn/siteToSiteVpn', prod: 'appliance', t: 'obj', nome: 'AutoVPN (hubs e redes)' },\n  { s: 'appliance_vpn_bgp', p: '/appliance/vpn/bgp', prod: 'appliance', t: 'obj', nome: 'BGP da VPN' },\n  { s: 'appliance_settings', p: '/appliance/settings', prod: 'appliance', t: 'obj', nome: 'Ajustes gerais do MX', ro: ['dynamicDns.url'] },\n  { s: 'appliance_warm_spare', p: '/appliance/warmSpare', prod: 'appliance', t: 'obj', nome: 'Warm spare (HA)', so_leitura: true },\n  { s: 'wireless_settings', p: '/wireless/settings', prod: 'wireless', t: 'obj', nome: 'Ajustes gerais do Wi-Fi', ro: ['regulatoryDomain'] },\n  { s: 'wireless_rf_profiles', p: '/wireless/rfProfiles', prod: 'wireless', t: 'lista', nome: 'Perfis de RF', chave: 'name', id: 'id', ro: ['id', 'networkId', 'isIndoorDefault', 'isOutdoorDefault'] },\n  { s: 'wireless_ssids', p: '/wireless/ssids', prod: 'wireless', t: 'lista', nome: 'Redes Wi-Fi (SSIDs)', chave: 'number', id: 'number', ro: ['number', 'ssidAdminAccessible', 'adminSplashUrl', 'splashUrl', 'localAuth'], semCriar: true, semRemover: true }\n];\nconst CAT_SSID = [\n  { suf: 'l3', p: (n) => '/wireless/ssids/' + n + '/firewall/l3FirewallRules', t: 'obj', nome: 'Firewall L3 do SSID', ssidL3: true },\n  { suf: 'l7', p: (n) => '/wireless/ssids/' + n + '/firewall/l7FirewallRules', t: 'obj', nome: 'Firewall L7 do SSID' },\n  { suf: 'shaping', p: (n) => '/wireless/ssids/' + n + '/trafficShaping/rules', t: 'obj', nome: 'Traffic shaping do SSID' }\n];\nconst CAT_ORG = [\n  { s: 'org_vpn_firewall', abs: '/organizations/' + ORG + '/appliance/vpn/vpnFirewallRules', t: 'obj', nome: 'Firewall do AutoVPN (organização)', semDefault: true },\n  { s: 'org_third_party_vpn', abs: '/organizations/' + ORG + '/appliance/vpn/thirdPartyVPNPeers', t: 'obj', nome: 'VPNs com terceiros (organização)' },\n  { s: 'org_policy_objects', abs: '/organizations/' + ORG + '/policyObjects', t: 'lista', nome: 'Policy objects (organização)', so_leitura: true },\n  { s: 'org_policy_object_groups', abs: '/organizations/' + ORG + '/policyObjects/groups', t: 'lista', nome: 'Grupos de policy objects (organização)', so_leitura: true }\n];\nconst specDe = (secao) => {\n  const m = String(secao).match(/^wireless_ssid_(\\d+)_(l3|l7|shaping)$/);\n  if (m) { const c = CAT_SSID.find(x => x.suf === m[2]); return Object.assign({}, c, { s: secao, ssid: Number(m[1]), nome: c.nome + ' ' + m[1] }); }\n  return CAT.find(x => x.s === secao) || CAT_ORG.find(x => x.s === secao) || null;\n};\n// ---------- utilidades ----------\nconst estavel = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((a, kk) => { a[kk] = x[kk]; return a; }, {}) : x);\nconst hashTxt = (str) => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, <ID>); h2 = Math.imul(h2 ^ ch, <ID>); } h1 = Math.imul(h1 ^ (h1 >>> 16), <ID>) ^ Math.imul(h2 ^ (h2 >>> 13), <ID>); h2 = Math.imul(h2 ^ (h2 >>> 16), <ID>) ^ Math.imul(h1 ^ (h1 >>> 13), <ID>); return (<ID> * (<ID> & h2) + (h1 >>> 0)).toString(16); };\nconst SEGREDO = /psk|secret|password|passphrase|communityString|sharedSecret|privateKey/i;\nconst mascarar = (v) => { if (Array.isArray(v)) return v.map(mascarar); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) ? '••••' : mascarar(v[k]); return o; } return v; };\nconst temSegredo = (v) => { if (Array.isArray(v)) return v.some(temSegredo); if (v && typeof v === 'object') return Object.keys(v).some(k => (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) || temSegredo(v[k])); return false; };\nconst tirar = (o, campos) => { const c = JSON.parse(JSON.stringify(o)); (campos || []).forEach(f => { const ps = f.split('.'); let x = c; for (let i = 0; i < ps.length - 1; i++) { x = x && x[ps[i]]; } if (x) delete x[ps[ps.length - 1]]; }); return c; };\nconst pegar = (o, campos) => { const c = {}; (campos || []).forEach(f => { if (o && o[f] !== undefined) c[f] = o[f]; }); return c; };\nconst semRegraPadrao = (rules) => (rules || []).filter(r => !/^Default rule$/i.test(String(r.comment || '')) && !(r.policy === 'allow' && r.srcCidr === 'Any' && r.destCidr === 'Any' && r.protocol === 'Any' && /default/i.test(String(r.comment || ''))));\n// Corpo \"restaurável\" de uma seção do tipo objeto (também usado para comparar)\nconst corpoObj = (sp, o) => {\n  o = o || {};\n  if (sp.pick) return pegar(o, sp.pick);\n  if (sp.ssidL3) { const lan = (o.rules || []).find(r => r.destCidr === 'Local LAN'); return { rules: semRegraPadrao(o.rules).filter(r => r.destCidr !== 'Local LAN').map(r => { const x = Object.assign({}, r); delete x.ipVer; return x; }), allowLanAccess: lan ? lan.policy === 'allow' : true }; }\n  if (sp.semDefault) { const out = tirar(o, sp.ro); out.rules = semRegraPadrao(o.rules); const d = (o.rules || []).find(r => /^Default rule$/i.test(String(r.comment || ''))); if (d && d.syslogEnabled !== undefined) out.syslogDefaultRule = !!d.syslogEnabled; return out; }\n  if (sp.cf) { const out = tirar(o, sp.ro); out.blockedUrlCategories = (o.blockedUrlCategories || []).map(c => (c && c.id) ? c.id : c); return out; }\n  return tirar(o, sp.ro);\n};\nconst corpoItem = (sp, it) => sp.pick ? pegar(it, sp.pick) : tirar(it, sp.ro);\nconst chaveDe = (sp, it) => String(it && it[sp.chave] !== undefined ? it[sp.chave] : '');\n// Forma normalizada (para comparar backup x atual)\nconst normal = (sp, dado) => {\n  if (sp.t === 'obj') return estavel(corpoObj(sp, dado));\n  const arr = Array.isArray(dado) ? dado : [];\n  return estavel(arr.map(it => [chaveDe(sp, it), corpoItem(sp, it)]).sort((a, b) => a[0] < b[0] ? -1 : 1));\n};\n\n// ---------- Resposta ao agente ----------\nconst p = $('Parâmetros').first().json;\nconst TZ = 'America/Sao_Paulo';\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst fmt = (iso) => { try { return DateTime.fromISO(iso).setZone(TZ).toFormat('dd/MM/yyyy HH:mm'); } catch (e) { return iso; } };\nconst seguro = (n) => { try { return $(n).all().map(i => i.json); } catch (e) { return []; } };\nif (p.acao === 'invalida') return [{ json: { status: 'erro', mensagem: 'Ação \"' + p.acao_pedida + '\" inválida. Use analisar, backup, listar ou detalhar.' } }];\nif (p.acao === 'listar') {\n  let rows = seguro('Lista backups').filter(x => x.backup_id);\n  if (p.unidade && norm(p.unidade) !== 'todas') rows = rows.filter(x => norm(x.unidade).includes(norm(p.unidade)));\n  rows.sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)));\n  return [{ json: { status: 'ok', total: rows.length, backups: rows.slice(0, 25).map(x => ({ backup_id: x.backup_id, quando: fmt(x.criado_em), unidade: x.unidade, tipo: x.tipo, secoes: x.secoes_gravadas, falhas: x.falhas, status: x.status, motivo: x.motivo })) } }];\n}\nif (p.acao === 'detalhar') {\n  let rows = seguro('Seções do backup').filter(x => x.secao);\n  if (p.unidade) rows = rows.filter(x => norm(x.unidade).includes(norm(p.unidade)) || norm(p.unidade) === 'todas');\n  if (!rows.length) return [{ json: { status: 'erro', mensagem: 'Backup ' + p.backup_id + ' não encontrado (ou sem seções para essa unidade).' } }];\n  const det = rows.map(x => { const sp = specDe(x.secao) || { nome: x.secao }; let c = null; try { c = JSON.parse(x.conteudo); } catch (e) {} return { unidade: x.unidade, secao: x.secao, nome: sp.nome, tamanho: x.tamanho, contem_senha: temSegredo(c), restauravel: !sp.so_leitura, conteudo: (p.secao && x.secao === p.secao) ? JSON.stringify(mascarar(c)).slice(0, 8000) : undefined }; });\n  return [{ json: { status: 'ok', backup_id: p.backup_id, quando: fmt(rows[0].criado_em), secoes: det, observacao: 'Senhas aparecem como •••• (estão guardadas na tabela, mas não são exibidas).' } }];\n}\nconst m = seguro('Monta leituras')[0] || {};\nif (m.falha) return [{ json: { status: 'erro', mensagem: m.falha } }];\nconst c = seguro('Consolida')[0];\nif (!c) return [{ json: { status: 'erro', mensagem: 'Não consegui ler a configuração.' } }];\nif (p.acao === 'analisar') return [{ json: { status: 'analise', nada_foi_gravado: true, unidades: c.resumo, pergunta: 'Deseja fazer o backup agora? Ele grava ' + c.secoes.length + ' seções (configuração completa, incluindo senhas na tabela restrita).' } }];\nconst gravadas = seguro('Grava seções').length;\nreturn [{ json: { status: gravadas ? 'gravado' : 'erro', backup_id: c.backup_id, secoes_gravadas: gravadas, unidades: c.resumo.map(r => ({ unidade: r.unidade, secoes: r.secoes_para_gravar, falhas: r.falhas, achados: r.achados })), como_restaurar: 'Use restaurar_configuracao com acao = simular e backup_id = ' + c.backup_id + ' para ver o que mudaria.' } }];"
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Recebe pedido": {
+      "main": [
+        [
+          {
+            "node": "Parâmetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parâmetros": {
+      "main": [
+        [
+          {
+            "node": "Roteia ação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteia ação": {
+      "main": [
+        [
+          {
+            "node": "Redes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Redes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lista backups",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Seções do backup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redes": {
+      "main": [
+        [
+          {
+            "node": "Monta leituras",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta leituras": {
+      "main": [
+        [
+          {
+            "node": "Leitura válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leitura válida?": {
+      "main": [
+        [
+          {
+            "node": "Lê configuração",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê configuração": {
+      "main": [
+        [
+          {
+            "node": "Monta leituras do Wi-Fi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta leituras do Wi-Fi": {
+      "main": [
+        [
+          {
+            "node": "Lê configuração do Wi-Fi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê configuração do Wi-Fi": {
+      "main": [
+        [
+          {
+            "node": "Backups anteriores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backups anteriores": {
+      "main": [
+        [
+          {
+            "node": "Prepara comparação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara comparação": {
+      "main": [
+        [
+          {
+            "node": "Seções anteriores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seções anteriores": {
+      "main": [
+        [
+          {
+            "node": "Consolida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consolida": {
+      "main": [
+        [
+          {
+            "node": "Gravar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas das seções": {
+      "main": [
+        [
+          {
+            "node": "Grava seções",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grava seções": {
+      "main": [
+        [
+          {
+            "node": "Linha do cabeçalho",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linha do cabeçalho": {
+      "main": [
+        [
+          {
+            "node": "Grava cabeçalho",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grava cabeçalho": {
+      "main": [
+        [
+          {
+            "node": "Resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista backups": {
+      "main": [
+        [
+          {
+            "node": "Resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seções do backup": {
+      "main": [
+        [
+          {
+            "node": "Resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar?": {
+      "main": [
+        [
+          {
+            "node": "Linhas das seções",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

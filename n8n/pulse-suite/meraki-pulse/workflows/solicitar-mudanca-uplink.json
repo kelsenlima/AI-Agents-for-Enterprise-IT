@@ -1,0 +1,2601 @@
+{
+  "name": "solicitar_mudanca_uplink",
+  "nodes": [
+    {
+      "id": "2901b863-a7f7-4f92-92d2-ea80ddb32b69",
+      "name": "Recebe solicitação do agente",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "unidade",
+              "type": "string"
+            },
+            {
+              "name": "acao",
+              "type": "string"
+            },
+            {
+              "name": "valor",
+              "type": "string"
+            },
+            {
+              "name": "configuracao_atual",
+              "type": "string"
+            },
+            {
+              "name": "configuracao_proposta",
+              "type": "string"
+            },
+            {
+              "name": "motivo",
+              "type": "string"
+            },
+            {
+              "name": "risco",
+              "type": "string"
+            },
+            {
+              "name": "como_desfazer",
+              "type": "string"
+            },
+            {
+              "name": "janela_sugerida",
+              "type": "string"
+            },
+            {
+              "name": "parametros",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fea81211-7f53-476c-a8d0-cfce4ad707cf",
+      "name": "Lista redes da organização",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -400,
+        128
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "redes_raw"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "bc75e483-3af9-49a9-94ee-990c12804b6d",
+      "name": "Valida pedido e acha network",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -176,
+        128
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p = $('Recebe solicitação do agente').first().json;\nconst norm = s => String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();\nconst raw = $input.first().json.redes_raw;\nconst redes = typeof raw === 'string' ? JSON.parse(raw) : (raw || []);\nconst acao = norm(p.acao).replace(/ +/g, '_');\nconst alvo = norm(acao === 'firewall_vpn_org' ? '<UNIDADE>' : p.unidade);\nconst rede = redes.find(r => norm(r.name) === alvo) || redes.find(r => norm(r.name).includes(alvo) || alvo.includes(norm(r.name)));\nif (!rede) throw new Error('Network \"' + p.unidade + '\" não encontrada na organização. Use o nome exato do Dashboard.');\nconst valor = norm(p.valor).replace(/ +/g, '_');\nconst ACOES = {\n  load_balance: ['ativar', 'desativar'],\n  ativo_ativo: ['ativar', 'desativar'],\n  failover_imediato: ['ativar', 'desativar'],\n  sdwan_desempenho: ['ativar', 'remover'],\n  wan_principal: ['wan1', 'wan2'],\n  banda_wan: ['wan1', 'wan2'],\n  regra_shaping_mx: ['adicionar', 'remover'],\n  preferencia_uplink: ['adicionar', 'remover'],\n  limite_global_cliente: ['definir'],\n  shaping_ssid: ['adicionar_regra', 'remover_regra', 'limites'],\n  firewall_l3_mx: ['adicionar', 'alterar', 'remover'],\n  firewall_l7_mx: ['adicionar', 'alterar', 'remover'],\n  firewall_inbound_mx: ['adicionar', 'alterar', 'remover'],\n  port_forwarding: ['adicionar', 'alterar', 'remover'],\n  nat_1to1: ['adicionar', 'alterar', 'remover'],\n  firewall_l3_ssid: ['adicionar', 'alterar', 'remover', 'acesso_lan'],\n  firewall_l7_ssid: ['adicionar', 'alterar', 'remover'],\n  firewall_vpn_org: ['adicionar', 'alterar', 'remover'],\n  destino_monitoramento: ['definir'],\n  firmware_agendar: ['agendar'],\n  renomear_equipamento: ['definir']\n};\nif (!ACOES[acao]) throw new Error('acao inválida. Use: ' + Object.keys(ACOES).join(', ') + '.');\nif (!ACOES[acao].includes(valor)) throw new Error('valor inválido para ' + acao + ': use ' + ACOES[acao].join(' ou ') + '.');\nlet prm = {};\nif (p.parametros !== undefined && p.parametros !== null && String(p.parametros).trim() !== '') {\n  try { prm = typeof p.parametros === 'string' ? JSON.parse(p.parametros) : p.parametros; }\n  catch (e) { throw new Error('parametros deve ser um JSON válido: ' + e.message); }\n}\nconst tipos = rede.productTypes || [];\nconst A = 'https://api.meraki.com/api/v1/networks/' + rede.id;\nlet url_leitura;\nif (acao === 'firewall_vpn_org') {\n  url_leitura = 'https://api.meraki.com/api/v1/organizations/<ORG_ID>/appliance/vpn/vpnFirewallRules';\n} else if (acao === 'firewall_l3_ssid' || acao === 'firewall_l7_ssid') {\n  if (!tipos.includes('wireless')) throw new Error('A network ' + rede.name + ' não tem APs (wireless).');\n  const n = Number(prm.ssid);\n  if (!Number.isInteger(n) || n < 0 || n > 14) throw new Error('parametros.ssid deve ser o número do SSID (0 a 14).');\n  url_leitura = A + '/wireless/ssids/' + n + '/firewall/' + (acao === 'firewall_l3_ssid' ? 'l3' : 'l7') + 'FirewallRules';\n} else if (acao === 'firmware_agendar') {\n  url_leitura = A + '/firmwareUpgrades';\n} else if (acao === 'renomear_equipamento') {\n  url_leitura = A + '/devices';\n} else if (acao === 'shaping_ssid') {\n  if (!tipos.includes('wireless')) throw new Error('A network ' + rede.name + ' não tem APs (wireless).');\n  const n = Number(prm.ssid);\n  if (!Number.isInteger(n) || n < 0 || n > 14) throw new Error('parametros.ssid deve ser o número do SSID (0 a 14).');\n  url_leitura = A + '/wireless/ssids/' + n + (valor === 'limites' ? '' : '/trafficShaping/rules');\n} else {\n  if (!tipos.includes('appliance')) throw new Error('A network ' + rede.name + ' não tem MX (appliance).');\n  const caminhos = { banda_wan: '/appliance/trafficShaping/uplinkBandwidth', regra_shaping_mx: '/appliance/trafficShaping/rules', limite_global_cliente: '/appliance/trafficShaping', firewall_l3_mx: '/appliance/firewall/l3FirewallRules', firewall_l7_mx: '/appliance/firewall/l7FirewallRules', firewall_inbound_mx: '/appliance/firewall/inboundFirewallRules', port_forwarding: '/appliance/firewall/portForwardingRules', nat_1to1: '/appliance/firewall/oneToOneNatRules', destino_monitoramento: '/appliance/connectivityMonitoringDestinations' };\n  url_leitura = A + (caminhos[acao] || '/appliance/trafficShaping/uplinkSelection');\n}\nreturn [{ json: Object.assign({}, p, { acao, valor, prm, network_id: rede.id, unidade: acao === 'firewall_vpn_org' ? 'Organização (todas as unidades)' : rede.name, url_leitura }) }];\n"
+      }
+    },
+    {
+      "id": "41069c0d-f0df-4756-8de5-05a6bbd3659c",
+      "name": "Lê configuração atual",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        48,
+        416
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url_leitura }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "45e27320-2b0d-4387-bbf8-9bac9e451120",
+      "name": "Planeja mudança",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const v = $('Valida pedido e acha network').first().json;\nconst cur = $input.first().json || {};\nconst P = v.prm || {};\nconst A = 'https://api.meraki.com/api/v1/networks/' + v.network_id;\nconst canon = x => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v)) ? Object.keys(v).sort().reduce((a, kk) => { a[kk] = v[kk]; return a; }, {}) : v);\nconst LEG = ['load_balance', 'ativo_ativo', 'wan_principal'];\nconst semDefault = arr => { const a = (arr || []).slice(); if (a.length && String(a[a.length - 1].comment || '') === 'Default rule') a.pop(); return a; };\nconst extrair = (acao, o, valor) => {\n  o = o || {};\n  if (acao === 'destino_monitoramento') return (o.destinations || []).map(d => ({ ip: d.ip, description: d.description || '', default: !!d.default }));\n  if (acao === 'firmware_agendar') { const pr = o.products || {}; return Object.keys(pr).sort().reduce((a, k) => { const v = pr[k] || {}; a[k] = { atual: (v.currentVersion || {}).shortName || null, proxima: v.nextUpgrade && v.nextUpgrade.toVersion && v.nextUpgrade.toVersion.id ? { versao: v.nextUpgrade.toVersion.shortName || String(v.nextUpgrade.toVersion.id), quando: String(v.nextUpgrade.time || '').replace(/\\.\\d+Z$/, 'Z') } : null }; return a; }, {}); }\n  if (acao === 'renomear_equipamento') return (Array.isArray(o) ? o : []).map(d => ({ nome: d.name || '', modelo: d.model })).sort((a, b) => (a.modelo + '|' + a.nome).localeCompare(b.modelo + '|' + b.nome));\n  if (acao === 'failover_imediato') return { immediate: !!(o.failoverAndFailback && o.failoverAndFailback.immediate && o.failoverAndFailback.immediate.enabled) };\n  if (acao === 'sdwan_desempenho') return o.vpnTrafficUplinkPreferences || [];\n  if (LEG.includes(acao)) return { defaultUplink: o.defaultUplink, loadBalancingEnabled: o.loadBalancingEnabled, activeActiveAutoVpnEnabled: o.activeActiveAutoVpnEnabled };\n  if (acao === 'banda_wan') return o.bandwidthLimits || {};\n  if (acao === 'regra_shaping_mx') return { defaultRulesEnabled: !!o.defaultRulesEnabled, rules: o.rules || [] };\n  if (acao === 'preferencia_uplink') return o.wanTrafficUplinkPreferences || [];\n  if (acao === 'limite_global_cliente') return o.globalBandwidthLimits || {};\n  if (acao === 'shaping_ssid' && valor === 'limites') return { perClientBandwidthLimitUp: o.perClientBandwidthLimitUp || 0, perClientBandwidthLimitDown: o.perClientBandwidthLimitDown || 0, perSsidBandwidthLimitUp: o.perSsidBandwidthLimitUp || 0, perSsidBandwidthLimitDown: o.perSsidBandwidthLimitDown || 0 };\n  if (acao === 'shaping_ssid') return { trafficShapingEnabled: !!o.trafficShapingEnabled, defaultRulesEnabled: !!o.defaultRulesEnabled, rules: o.rules || [] };\n  if (acao === 'firewall_l3_mx' || acao === 'firewall_vpn_org' || acao === 'firewall_inbound_mx') return semDefault(o.rules);\n  if (acao === 'firewall_l3_ssid') return { rules: semDefault(o.rules).filter(r => r.destCidr !== 'Local LAN').map(r => { const x = Object.assign({}, r); delete x.ipVer; return x; }), allowLanAccess: o.allowLanAccess !== false };\n  if (['firewall_l7_mx', 'firewall_l7_ssid', 'port_forwarding', 'nat_1to1'].includes(acao)) return o.rules || [];\n  return o;\n};\n\nconst r1 = x => Math.round(Number(x) * 10) / 10;\nconst secao = extrair(v.acao, v.acao === 'renomear_equipamento' ? $input.all().map(i => i.json).filter(x => x && x.model) : cur, v.valor);\nif (LEG.includes(v.acao)) return [{ json: { config_antes: JSON.stringify(secao), parametros: '', parametros_resumo: '' } }];\nconst inteiro = (x, nome, min, max) => {\n  const n = Number(x);\n  if (x === undefined || x === null || x === '' || !Number.isFinite(n) || n < min || (max !== undefined && n > max)) throw new Error('parametros.' + nome + ' inválido (mín. ' + min + (max !== undefined ? ', máx. ' + max : '') + ').');\n  return Math.round(n);\n};\nconst TIPOS_DEF = ['host', 'port', 'ipRange', 'localNet', 'application', 'applicationCategory'];\nconst descDef = d => d.type + ':' + (typeof d.value === 'object' ? JSON.stringify(d.value) : d.value);\nconst descRegra = r => {\n  if (!r) return '?';\n  const lim = r.perClientBandwidthLimits || {};\n  const limTxt = lim.settings === 'custom' ? (lim.bandwidthLimits.limitDown + '/' + lim.bandwidthLimits.limitUp + ' kbps') : (lim.settings === 'ignore' ? 'sem limite' : 'limite da rede');\n  return (r.definitions || []).map(descDef).join(', ') + ' · ' + limTxt + (r.priority ? ' · prioridade ' + r.priority : '') + (r.dscpTagValue !== undefined && r.dscpTagValue !== null ? ' · DSCP ' + r.dscpTagValue : '');\n};\nconst validaRegra = (r, ssid) => {\n  if (!r || !Array.isArray(r.definitions) || !r.definitions.length) throw new Error('parametros.regra.definitions deve ter ao menos uma definição.');\n  r.definitions.forEach(d => {\n    if (!TIPOS_DEF.includes(d.type)) throw new Error('Tipo de definição inválido: ' + d.type + '. Use: ' + TIPOS_DEF.join(', ') + '.');\n    if (d.value === undefined || d.value === null || d.value === '') throw new Error('Definição ' + d.type + ' sem value.');\n    if ((d.type === 'application' || d.type === 'applicationCategory') && (typeof d.value !== 'object' || !d.value.id)) throw new Error('Definição ' + d.type + ' exige value {id: \"meraki:layer7/...\"}.');\n  });\n  const out = { definitions: r.definitions };\n  const lim = r.perClientBandwidthLimits || { settings: 'network default' };\n  if (!['network default', 'ignore', 'custom'].includes(lim.settings)) throw new Error('perClientBandwidthLimits.settings deve ser \"network default\", \"ignore\" ou \"custom\".');\n  if (lim.settings === 'custom') {\n    const b = lim.bandwidthLimits || {};\n    out.perClientBandwidthLimits = { settings: 'custom', bandwidthLimits: { limitUp: inteiro(b.limitUp, 'regra.limitUp (kbps)', 20), limitDown: inteiro(b.limitDown, 'regra.limitDown (kbps)', 20) } };\n  } else out.perClientBandwidthLimits = { settings: lim.settings };\n  if (!ssid && r.priority !== undefined) {\n    if (!['low', 'normal', 'high'].includes(r.priority)) throw new Error('priority deve ser low, normal ou high.');\n    out.priority = r.priority;\n  }\n  if (r.dscpTagValue !== undefined && r.dscpTagValue !== null) out.dscpTagValue = inteiro(r.dscpTagValue, 'regra.dscpTagValue', 0, 63);\n  if (ssid && r.pcpTagValue !== undefined && r.pcpTagValue !== null) out.pcpTagValue = inteiro(r.pcpTagValue, 'regra.pcpTagValue', 0, 7);\n  return out;\n};\nconst listaRegras = (sec, ssid) => {\n  const rules = (sec.rules || []).slice();\n  let txt;\n  if (v.valor === 'adicionar' || v.valor === 'adicionar_regra') {\n    const r = validaRegra(P.regra, ssid);\n    const maxCustom = sec.defaultRulesEnabled ? 4 : 8;\n    if (rules.length + 1 > maxCustom) throw new Error('Limite de regras atingido: ' + rules.length + ' personalizadas' + (sec.defaultRulesEnabled ? ' + regras padrão ativas (máx. 4 personalizadas)' : ' (máx. 8)') + '. Remova uma antes.');\n    const pos = P.posicao === undefined ? 0 : inteiro(P.posicao, 'posicao', 0, rules.length);\n    rules.splice(pos, 0, r);\n    txt = 'Adicionar regra na posição ' + (pos + 1) + ' de ' + rules.length + ': ' + descRegra(r);\n  } else {\n    if (!rules.length) throw new Error('Não há regras personalizadas para remover.');\n    const i = inteiro(P.indice, 'indice (0 = primeira regra)', 0, rules.length - 1);\n    txt = 'Remover regra ' + (i + 1) + ' de ' + rules.length + ': ' + descRegra(rules[i]);\n    rules.splice(i, 1);\n  }\n  return { rules, txt };\n};\nconst mb = k => (k ? r1(k / 1000) : 'sem limite');\nlet corpo, esperado, url_aplicar, resumo = '', destino = '';\nif (v.acao === 'banda_wan') {\n  const down = inteiro(P.limitDown_kbps, 'limitDown_kbps', 1000), up = inteiro(P.limitUp_kbps, 'limitUp_kbps', 100);\n  const atualW = secao[v.valor] || {};\n  const novo = {}; novo[v.valor] = { limitUp: up, limitDown: down };\n  corpo = { bandwidthLimits: novo };\n  esperado = canon(Object.assign({}, secao, novo));\n  url_aplicar = A + '/appliance/trafficShaping/uplinkBandwidth';\n  resumo = v.valor.toUpperCase() + ' banda configurada: ' + mb(atualW.limitDown) + '/' + mb(atualW.limitUp) + ' → ' + mb(down) + '/' + mb(up) + ' Mbps (down/up)';\n} else if (v.acao === 'regra_shaping_mx') {\n  const x = listaRegras(secao, false);\n  corpo = { defaultRulesEnabled: secao.defaultRulesEnabled, rules: x.rules };\n  esperado = canon(corpo);\n  url_aplicar = A + '/appliance/trafficShaping/rules';\n  resumo = 'Traffic shaping do MX: ' + x.txt;\n} else if (v.acao === 'destino_monitoramento') {\n  // Destinos usados pelo MX para medir perda e latência de cada WAN (e referência para a troca por desempenho)\n  const lista = Array.isArray(P.destinos) ? P.destinos : [];\n  if (!lista.length || lista.length > 5) throw new Error('parametros.destinos deve ter de 1 a 5 itens, ex.: [{\"ip\":\"<IP>\",\"description\":\"Google DNS\"},{\"ip\":\"<IP>\",\"description\":\"Cloudflare DNS\"}].');\n  const dest = lista.map(d => { const ip = String((d && d.ip) || d || '').trim(); if (!/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(ip)) throw new Error('IP inválido em destinos: ' + ip); return { ip, description: String((d && (d.description || d.descricao)) || ip).slice(0, 50), default: !!(d && d.default) }; });\n  let temPadrao = false; dest.forEach(d => { if (d.default && !temPadrao) temPadrao = true; else d.default = false; }); if (!temPadrao) dest[0].default = true;\n  corpo = { destinations: dest };\n  esperado = canon(dest);\n  url_aplicar = A + '/appliance/connectivityMonitoringDestinations';\n  resumo = 'Destinos de monitoramento da internet: ' + (secao.length ? secao.map(d => d.ip).join(', ') : 'nenhum') + ' -> ' + dest.map(d => d.ip + (d.default ? ' (padrão)' : '')).join(', ') + '. Com eles o Meraki passa a medir perda e latência de cada WAN.';\n} else if (v.acao === 'firmware_agendar') {\n  // Agenda a atualização de firmware (appliance ou wireless) para um horário futuro\n  const prod = String(P.produto || 'appliance').toLowerCase();\n  const pr = (cur.products || {})[prod];\n  if (!pr) throw new Error('Produto ' + prod + ' não existe nesta network (use appliance ou wireless).');\n  const disp = pr.availableVersions || [];\n  let alvoV = P.versao ? disp.find(x => [String(x.id), x.shortName, x.firmware].includes(String(P.versao))) : null;\n  if (!alvoV && (!P.versao || /estavel|estável|stable|recomendad/i.test(String(P.versao)))) alvoV = disp.filter(x => x.releaseType === 'stable').sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate)))[0];\n  if (!alvoV) throw new Error('Versão não encontrada. Disponíveis: ' + disp.map(x => x.shortName + ' (' + x.releaseType + ')').join(', '));\n  if ((pr.currentVersion || {}).id === alvoV.id) throw new Error(v.unidade + ' já está na versão ' + alvoV.shortName + '.');\n  const quando = DateTime.fromISO(String(P.quando || ''), { zone: 'America/Sao_Paulo' });\n  if (!quando.isValid || quando < DateTime.now().plus({ hours: 1 })) throw new Error('parametros.quando deve ser uma data/hora futura, pelo menos 1h à frente (ex.: 2026-12-10T22:00), de preferência fora do expediente.');\n  const t = quando.toUTC().toFormat(\"yyyy-MM-dd'T'HH:mm:ss'Z'\");\n  corpo = { products: { [prod]: { nextUpgrade: { time: t, toVersion: { id: alvoV.id } } } } };\n  const dep = JSON.parse(JSON.stringify(secao)); dep[prod] = { atual: (pr.currentVersion || {}).shortName || null, proxima: { versao: alvoV.shortName, quando: t } };\n  esperado = canon(dep);\n  url_aplicar = A + '/firmwareUpgrades';\n  resumo = 'Atualização de firmware (' + (prod === 'appliance' ? 'MX' : 'Wi-Fi') + '): ' + ((pr.currentVersion || {}).shortName || 'versão atual') + ' -> ' + alvoV.shortName + ' (' + alvoV.releaseType + ') em ' + quando.toFormat('dd/MM/yyyy HH:mm') + ' (Brasília). O equipamento reinicia durante a atualização (alguns minutos sem rede).';\n} else if (v.acao === 'renomear_equipamento') {\n  // Renomeia um equipamento da network (identificado pelo nome atual ou pelo modelo, nunca pelo serial)\n  const lista = $input.all().map(i => i.json).filter(x => x && x.model);\n  const atualN = String(P.nome_atual || '').trim(), novoN = String(P.nome_novo || '').trim();\n  if (!novoN || novoN.length > 60) throw new Error('parametros.nome_novo é obrigatório (até 60 caracteres).');\n  let cands = atualN ? lista.filter(d => (d.name || '') === atualN) : [];\n  if (!cands.length && P.modelo) cands = lista.filter(d => d.model === P.modelo && (!atualN || !d.name));\n  if (cands.length !== 1) throw new Error('Não achei um único equipamento. Informe nome_atual exato (ou modelo, se só houver um desse modelo). Equipamentos: ' + lista.map(d => (d.name || '(sem nome)') + ' ' + d.model).join(', '));\n  const dv = cands[0];\n  if (lista.some(x => x.name === novoN)) throw new Error('Já existe um equipamento chamado ' + novoN + ' nesta network.');\n  corpo = { name: novoN };\n  url_aplicar = 'https://api.meraki.com/api/v1/devices/' + dv.serial;\n  esperado = canon(secao.map(x => (x.nome === (dv.name || '') && x.modelo === dv.model) ? { nome: novoN, modelo: x.modelo } : x).sort((a, b) => (a.modelo + '|' + a.nome).localeCompare(b.modelo + '|' + b.nome)));\n  resumo = 'Renomear ' + dv.model + ' \"' + (dv.name || 'sem nome') + '\" para \"' + novoN + '\". Só muda o nome no Dashboard.';\n} else if (v.acao === 'failover_imediato') {\n  // Failover e failback imediato: as sessões migram na hora quando a WAN cai\n  const alvo = v.valor === 'ativar';\n  if (secao.immediate === alvo) throw new Error('O failover/failback imediato já está ' + (alvo ? 'ativado' : 'desativado') + ' em ' + v.unidade + '.');\n  corpo = { failoverAndFailback: { immediate: { enabled: alvo } } };\n  esperado = canon({ immediate: alvo });\n  url_aplicar = A + '/appliance/trafficShaping/uplinkSelection';\n  resumo = 'Failover e failback imediato: ' + (secao.immediate ? 'ativado' : 'desativado') + ' -> ' + (alvo ? 'ativado' : 'desativado') + '. Com ele ativado, as sessões migram imediatamente para a outra WAN quando a principal cai.';\n} else if (v.acao === 'sdwan_desempenho') {\n  // Troca automática por desempenho no tráfego VPN (AutoVPN): o MX troca de WAN quando a qualidade cai, não só quando a WAN cai\n  const regras = (secao || []).slice();\n  const ehRegraGeral = (r) => r && r.failOverCriterion === 'poorPerformance' && (r.trafficFilters || []).length === 1 && r.trafficFilters[0].type === 'custom' && String(((r.trafficFilters[0].value || {}).protocol) || '').toLowerCase() === 'any' && String((((r.trafficFilters[0].value || {}).destination) || {}).cidr || '').toLowerCase() === 'any';\n  const existentes = regras.filter(ehRegraGeral);\n  if (v.valor === 'ativar') {\n    if (existentes.length) throw new Error('Já existe regra de troca por desempenho para todo o tráfego VPN em ' + v.unidade + '. Para trocar a classe, remova e ative de novo.');\n    const uplink = String(P.uplink_preferido || cur.defaultUplink || 'wan1').toLowerCase();\n    if (!['wan1', 'wan2'].includes(uplink)) throw new Error('parametros.uplink_preferido deve ser wan1 ou wan2.');\n    const classe = String(P.classe === undefined || P.classe === null || P.classe === '' ? 'voip' : P.classe).trim();\n    let performanceClass, descClasse;\n    if (classe.toLowerCase() === 'voip') { performanceClass = { type: 'builtin', builtinPerformanceClassName: 'VoIP' }; descClasse = 'classe nativa VoIP da Meraki'; }\n    else if (/^\\d+$/.test(classe)) { performanceClass = { type: 'custom', customPerformanceClassId: classe }; descClasse = 'classe customizada ' + classe; }\n    else throw new Error('parametros.classe deve ser \"voip\" ou o ID numérico de uma classe de desempenho customizada da unidade.');\n    const regra = { trafficFilters: [{ type: 'custom', value: { protocol: 'any', source: { cidr: 'any' }, destination: { cidr: 'any' } } }], preferredUplink: uplink, failOverCriterion: 'poorPerformance', performanceClass };\n    regras.push(regra);\n    destino = uplink;\n    resumo = 'Troca automática por desempenho no AutoVPN: todo o tráfego VPN preferindo a ' + uplink.toUpperCase() + ', com troca para a outra WAN quando a qualidade ficar abaixo da ' + descClasse + ' (critério: desempenho ruim). Regras VPN atuais: ' + (secao || []).length + ' -> ' + regras.length + '.';\n  } else {\n    if (!existentes.length) throw new Error('Não há regra geral de troca por desempenho no tráfego VPN de ' + v.unidade + ' para remover.');\n    const rest = regras.filter(r => !ehRegraGeral(r));\n    regras.length = 0; rest.forEach(r => regras.push(r));\n    resumo = 'Remover a regra geral de troca por desempenho do tráfego VPN (o MX volta a trocar de WAN só quando ela cair). Regras VPN: ' + (secao || []).length + ' -> ' + regras.length + '.';\n  }\n  corpo = { vpnTrafficUplinkPreferences: regras };\n  esperado = canon(regras);\n  url_aplicar = A + '/appliance/trafficShaping/uplinkSelection';\n} else if (v.acao === 'preferencia_uplink') {\n  const prefs = (secao || []).slice();\n  if (v.valor === 'adicionar') {\n    const pr = P.preferencia || {};\n    if (!['wan1', 'wan2'].includes(pr.preferredUplink)) throw new Error('parametros.preferencia.preferredUplink deve ser wan1 ou wan2.');\n    if (!Array.isArray(pr.trafficFilters) || !pr.trafficFilters.length) throw new Error('parametros.preferencia.trafficFilters deve ter ao menos um filtro.');\n    pr.trafficFilters.forEach(f => { if (f.type !== 'custom' || !f.value) throw new Error('trafficFilters: use type \"custom\" com value {protocol, source, destination}.'); });\n    const pos = P.posicao === undefined ? prefs.length : inteiro(P.posicao, 'posicao', 0, prefs.length);\n    prefs.splice(pos, 0, { preferredUplink: pr.preferredUplink, trafficFilters: pr.trafficFilters });\n    destino = pr.preferredUplink;\n    resumo = 'Preferência de uplink: enviar ' + JSON.stringify(pr.trafficFilters.map(f => f.value)) + ' pela ' + pr.preferredUplink.toUpperCase() + ' (posição ' + (pos + 1) + ')';\n  } else {\n    if (!prefs.length) throw new Error('Não há preferências de uplink para remover.');\n    const i = inteiro(P.indice, 'indice (0 = primeira)', 0, prefs.length - 1);\n    resumo = 'Remover preferência de uplink ' + (i + 1) + ': ' + JSON.stringify(prefs[i]);\n    prefs.splice(i, 1);\n  }\n  corpo = { wanTrafficUplinkPreferences: prefs };\n  esperado = canon(prefs);\n  url_aplicar = A + '/appliance/trafficShaping/uplinkSelection';\n} else if (v.acao === 'limite_global_cliente') {\n  const up = inteiro(P.limitUp_kbps, 'limitUp_kbps', 20), down = inteiro(P.limitDown_kbps, 'limitDown_kbps', 20);\n  corpo = { globalBandwidthLimits: { limitUp: up, limitDown: down } };\n  esperado = canon(corpo.globalBandwidthLimits);\n  url_aplicar = A + '/appliance/trafficShaping';\n  resumo = 'Limite global por cliente no MX: ' + (secao.limitDown ? secao.limitDown + '/' + secao.limitUp : 'sem limite') + ' → ' + down + '/' + up + ' kbps (down/up). Vale também para o tráfego entre VLANs.';\n} else if (v.acao === 'shaping_ssid') {\n  const n = Number(P.ssid);\n  if (v.valor === 'limites') {\n    const campos = ['perClientBandwidthLimitUp', 'perClientBandwidthLimitDown', 'perSsidBandwidthLimitUp', 'perSsidBandwidthLimitDown'];\n    corpo = {};\n    campos.forEach(c => { if (P[c] !== undefined) corpo[c] = inteiro(P[c], c, 0); });\n    if (!Object.keys(corpo).length) throw new Error('Informe ao menos um limite: ' + campos.join(', ') + ' (kbps; 0 = sem limite).');\n    esperado = canon(Object.assign({}, secao, corpo));\n    url_aplicar = A + '/wireless/ssids/' + n;\n    resumo = 'SSID ' + n + (cur.name ? ' (' + cur.name + ')' : '') + ': ' + Object.keys(corpo).map(c => c + ' ' + (secao[c] || 0) + ' → ' + corpo[c]).join(', ') + ' kbps (0 = sem limite)';\n  } else {\n    const x = listaRegras(secao, true);\n    corpo = { trafficShapingEnabled: true, defaultRulesEnabled: secao.defaultRulesEnabled, rules: x.rules };\n    esperado = canon(corpo);\n    url_aplicar = A + '/wireless/ssids/' + n + '/trafficShaping/rules';\n    resumo = 'Traffic shaping do SSID ' + n + ': ' + x.txt;\n  }\n}\nconst FWA = ['firewall_l3_mx', 'firewall_l7_mx', 'firewall_inbound_mx', 'port_forwarding', 'nat_1to1', 'firewall_l3_ssid', 'firewall_l7_ssid', 'firewall_vpn_org'];\nif (v.acao === 'firewall_l3_ssid' && v.valor === 'acesso_lan') {\n  if (typeof P.permitir !== 'boolean') throw new Error('parametros.permitir deve ser true (libera acesso à LAN) ou false (bloqueia).');\n  if (secao.allowLanAccess === P.permitir) throw new Error('O SSID ' + P.ssid + ' já está com acesso à LAN ' + (P.permitir ? 'liberado' : 'bloqueado') + '.');\n  corpo = { rules: secao.rules, allowLanAccess: P.permitir };\n  esperado = canon({ rules: secao.rules, allowLanAccess: P.permitir });\n  url_aplicar = A + '/wireless/ssids/' + Number(P.ssid) + '/firewall/l3FirewallRules';\n  resumo = (P.permitir ? '🔴 ABRE ACESSO À LAN — ' : '🟠 PODE CORTAR ACESSO — ') + 'SSID ' + P.ssid + ': \"Wireless clients accessing LAN\" ' + (secao.allowLanAccess ? 'liberado' : 'bloqueado') + ' → ' + (P.permitir ? 'liberado' : 'bloqueado') + '. Bloqueado = clientes do SSID não alcançam as redes locais (LAN do MX/switches), só internet e VPN conforme demais regras.';\n} else if (FWA.includes(v.acao)) {\n  const ehAny = x => /^any$/i.test(String(x === undefined || x === null ? 'Any' : x).trim());\n  const tx = (x, nome) => { const s = String(x === undefined || x === null ? '' : x).trim(); if (!s) throw new Error('parametros.regra.' + nome + ' é obrigatório.'); return s; };\n  const L3TIPOS = ['firewall_l3_mx', 'firewall_vpn_org', 'firewall_inbound_mx'];\n  const validaL3 = (r, ssid) => {\n    r = r || {};\n    const policy = String(r.policy || '').toLowerCase();\n    if (!['allow', 'deny'].includes(policy)) throw new Error('regra.policy deve ser allow ou deny.');\n    const protocol = String(r.protocol || 'any').toLowerCase();\n    if (!['tcp', 'udp', 'icmp', 'icmp6', 'any'].includes(protocol)) throw new Error('regra.protocol deve ser tcp, udp, icmp, icmp6 ou any.');\n    const comment = tx(r.comment, 'comment (descreva a regra; ajuda na revisão)');\n    const destCidr = tx(r.destCidr, 'destCidr (IP/CIDR, lista separada por vírgula ou Any)');\n    let destPort = String(r.destPort === undefined || r.destPort === '' ? 'Any' : r.destPort);\n    if (['icmp', 'icmp6', 'any'].includes(protocol) && !ehAny(destPort)) throw new Error('Com protocol ' + protocol + ', destPort deve ser Any.');\n    if (ssid) {\n      if (policy === 'deny' && ehAny(destCidr) && protocol === 'any') throw new Error('Regra recusada: bloquearia todo o tráfego do SSID.');\n      return { comment, policy, protocol, destPort: ehAny(destPort) ? 'Any' : destPort, destCidr: ehAny(destCidr) ? 'Any' : destCidr };\n    }\n    const srcCidr = tx(r.srcCidr, 'srcCidr (IP/CIDR, VLAN ou Any)');\n    let srcPort = String(r.srcPort === undefined || r.srcPort === '' ? 'Any' : r.srcPort);\n    if (['icmp', 'icmp6', 'any'].includes(protocol) && !ehAny(srcPort)) throw new Error('Com protocol ' + protocol + ', srcPort deve ser Any.');\n    if (policy === 'deny' && ehAny(srcCidr) && ehAny(destCidr) && protocol === 'any') throw new Error('Regra recusada: deny any→any bloquearia todo o tráfego.');\n    return { comment, policy, protocol, srcPort: ehAny(srcPort) ? 'Any' : srcPort, srcCidr: ehAny(srcCidr) ? 'Any' : srcCidr, destPort: ehAny(destPort) ? 'Any' : destPort, destCidr: ehAny(destCidr) ? 'Any' : destCidr, syslogEnabled: !!r.syslogEnabled };\n  };\n  const L7T = ['application', 'applicationCategory', 'host', 'port', 'ipRange', 'blockedCountries', 'allowedCountries'];\n  const validaL7 = r => {\n    r = r || {};\n    if (!L7T.includes(r.type)) throw new Error('regra.type L7 deve ser: ' + L7T.join(', ') + '.');\n    let value = r.value;\n    if (r.type === 'application' || r.type === 'applicationCategory') { if (!value || typeof value !== 'object' || !value.id) throw new Error('regra.value deve ser {\"id\":\"meraki:layer7/...\"} (copie de consultar_firewall).'); value = { id: value.id }; }\n    else if (r.type.endsWith('Countries')) { if (!Array.isArray(value) || !value.length || value.some(c => !/^[A-Z]{2}$/.test(String(c)))) throw new Error('regra.value deve ser lista de códigos ISO de 2 letras maiúsculas (ex.: [\"CN\",\"RU\"]).'); if (r.type === 'allowedCountries') throw new Error('allowedCountries bloqueia todos os outros países, inclusive BR se faltar: use blockedCountries.'); }\n    else value = tx(value, 'value');\n    return { policy: 'deny', type: r.type, value };\n  };\n  const listaIps = (a, nome) => { if (!Array.isArray(a) || !a.length) throw new Error(nome + ' deve ser uma lista de IPs/CIDRs de origem permitidos.'); const abre = a.some(x => ehAny(x)); if (abre && P.permitir_qualquer_origem !== true) throw new Error(nome + ' contém \"any\" (expõe à internet inteira). Restrinja os IPs de origem ou envie permitir_qualquer_origem=true com justificativa.'); return a.map(x => ehAny(x) ? 'any' : String(x).trim()); };\n  const validaPF = r => {\n    r = r || {};\n    const protocol = String(r.protocol || '').toLowerCase();\n    if (!['tcp', 'udp'].includes(protocol)) throw new Error('regra.protocol deve ser tcp ou udp.');\n    const uplink = String(r.uplink || 'both');\n    if (!['both', 'internet1', 'internet2'].includes(uplink)) throw new Error('regra.uplink deve ser both, internet1 ou internet2.');\n    return { name: tx(r.name, 'name'), lanIp: tx(r.lanIp, 'lanIp'), publicPort: tx(r.publicPort, 'publicPort'), localPort: tx(r.localPort || r.publicPort, 'localPort'), protocol, uplink, allowedIps: listaIps(r.allowedIps, 'regra.allowedIps') };\n  };\n  const validaNAT = r => {\n    r = r || {};\n    const uplink = String(r.uplink || 'internet1');\n    if (!['internet1', 'internet2'].includes(uplink)) throw new Error('regra.uplink deve ser internet1 ou internet2.');\n    if (!Array.isArray(r.allowedInbound)) throw new Error('regra.allowedInbound deve ser lista de {protocol, destinationPorts, allowedIps} (lista vazia = nenhum acesso de entrada).');\n    const inb = r.allowedInbound.map((x, i) => {\n      const protocol = String(x.protocol || '').toLowerCase();\n      if (!['tcp', 'udp', 'icmp-ping', 'any'].includes(protocol)) throw new Error('allowedInbound[' + i + '].protocol deve ser tcp, udp, icmp-ping ou any.');\n      const ports = Array.isArray(x.destinationPorts) ? x.destinationPorts.map(String) : [String(x.destinationPorts || 'any')];\n      return { protocol, destinationPorts: ports, allowedIps: listaIps(x.allowedIps, 'allowedInbound[' + i + '].allowedIps') };\n    });\n    return { name: tx(r.name, 'name'), publicIp: tx(r.publicIp, 'publicIp'), lanIp: tx(r.lanIp, 'lanIp'), uplink, allowedInbound: inb };\n  };\n  const ssid = v.acao.endsWith('_ssid');\n  const validador = L3TIPOS.includes(v.acao) ? (r => validaL3(r, false)) : v.acao === 'firewall_l3_ssid' ? (r => validaL3(r, true)) : (v.acao === 'firewall_l7_mx' || v.acao === 'firewall_l7_ssid') ? validaL7 : v.acao === 'port_forwarding' ? validaPF : validaNAT;\n  const descR = r => {\n    if (!r) return '?';\n    if (r.type) return 'deny ' + r.type + ' ' + (typeof r.value === 'object' ? JSON.stringify(r.value) : r.value);\n    if (r.lanIp && r.publicPort) return r.name + ': ' + r.protocol + ' ' + r.publicPort + ' → ' + r.lanIp + ':' + r.localPort + ' (' + r.uplink + ', origem ' + (r.allowedIps || []).join(',') + ')';\n    if (r.publicIp) return r.name + ': ' + r.publicIp + ' ↔ ' + r.lanIp + ' (' + r.uplink + '), entrada: ' + JSON.stringify(r.allowedInbound);\n    return '\"' + r.comment + '\" ' + r.policy + ' ' + r.protocol + ' ' + (r.srcCidr !== undefined ? r.srcCidr + ':' + r.srcPort + ' → ' : '') + r.destCidr + ':' + r.destPort;\n  };\n  const base = v.acao === 'firewall_l3_ssid' ? secao.rules : secao;\n  const rules = (base || []).slice();\n  let txt;\n  if (v.valor === 'adicionar') {\n    const r = validador(P.regra);\n    if (rules.some(x => canon(x) === canon(r))) throw new Error('Já existe uma regra idêntica.');\n    const pos = P.posicao === undefined ? 0 : inteiro(P.posicao, 'posicao', 0, rules.length);\n    rules.splice(pos, 0, r);\n    txt = 'Adicionar na posição ' + (pos + 1) + ' de ' + rules.length + ': ' + descR(r);\n  } else {\n    if (!rules.length) throw new Error('Não há regras personalizadas nesta seção.');\n    const i = inteiro(P.indice, 'indice (0 = primeira regra; veja consultar_firewall)', 0, rules.length - 1);\n    if (v.valor === 'alterar') {\n      const r = validador(Object.assign({}, rules[i], P.regra || {}));\n      txt = 'Alterar regra ' + (i + 1) + ' de ' + rules.length + ': ' + descR(rules[i]) + '  ⟶  ' + descR(r);\n      rules[i] = r;\n    } else {\n      txt = 'Remover regra ' + (i + 1) + ' de ' + rules.length + ': ' + descR(rules[i]);\n      rules.splice(i, 1);\n    }\n  }\n  const sufixo = { firewall_l3_mx: '/appliance/firewall/l3FirewallRules', firewall_l7_mx: '/appliance/firewall/l7FirewallRules', firewall_inbound_mx: '/appliance/firewall/inboundFirewallRules', port_forwarding: '/appliance/firewall/portForwardingRules', nat_1to1: '/appliance/firewall/oneToOneNatRules' };\n  const def = (cur.rules || []).slice(-1)[0] || {};\n  if (v.acao === 'firewall_vpn_org') { url_aplicar = 'https://api.meraki.com/api/v1/organizations/<ORG_ID>/appliance/vpn/vpnFirewallRules'; corpo = { rules, syslogDefaultRule: !!def.syslogEnabled }; esperado = canon(rules); }\n  else if (v.acao === 'firewall_l3_ssid') { url_aplicar = A + '/wireless/ssids/' + Number(P.ssid) + '/firewall/l3FirewallRules'; corpo = { rules, allowLanAccess: secao.allowLanAccess }; esperado = canon({ rules, allowLanAccess: secao.allowLanAccess }); }\n  else if (v.acao === 'firewall_l7_ssid') { url_aplicar = A + '/wireless/ssids/' + Number(P.ssid) + '/firewall/l7FirewallRules'; corpo = { rules }; esperado = canon(rules); }\n  else { url_aplicar = A + sufixo[v.acao]; corpo = L3TIPOS.includes(v.acao) ? { rules, syslogDefaultRule: !!def.syslogEnabled } : { rules }; esperado = canon(rules); }\n  const rot = { firewall_l3_mx: 'Firewall L3 de saída do MX', firewall_l7_mx: 'Firewall L7 do MX', firewall_inbound_mx: 'Firewall de entrada do MX', port_forwarding: 'Port forwarding do MX', nat_1to1: 'NAT 1:1 do MX', firewall_l3_ssid: 'Firewall L3 do SSID ' + P.ssid, firewall_l7_ssid: 'Firewall L7 do SSID ' + P.ssid, firewall_vpn_org: 'Firewall do AutoVPN da ORGANIZAÇÃO' };\n  const alertas = [];\n  if (v.acao === 'firewall_vpn_org') alertas.push('🔴 VALE PARA TODAS AS UNIDADES');\n  if ((v.acao === 'port_forwarding' || v.acao === 'nat_1to1' || v.acao === 'firewall_inbound_mx') && v.valor !== 'remover') alertas.push('🔴 EXPÕE SERVIÇO À INTERNET');\n  if (JSON.stringify(P.regra || {}).includes('\"any\"') && P.permitir_qualquer_origem === true) alertas.push('🔴 ORIGEM QUALQUER IP');\n  if (String((P.regra || {}).policy || '').toLowerCase() === 'deny' || v.valor === 'remover') alertas.push('🟠 PODE CORTAR ACESSO');\n  resumo = (alertas.length ? alertas.join(' · ') + ' — ' : '') + rot[v.acao] + ': ' + txt;\n}\n\nreturn [{ json: { config_antes: canon(secao), parametros: JSON.stringify({ valor: v.valor, url_leitura: v.url_leitura, url_aplicar, corpo, esperado, resumo, destino, entrada: P }), parametros_resumo: resumo } }];\n"
+      }
+    },
+    {
+      "id": "639de8f9-cf47-44c5-acc5-953fd36760b5",
+      "name": "Monta solicitação",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        128
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sid",
+              "name": "solicitacao_id",
+              "type": "string",
+              "value": "=MUD-{{ $now.toFormat(\"yyyyMMddHHmmss\") }}-{{ $execution.id }}"
+            },
+            {
+              "id": "st",
+              "name": "status",
+              "type": "string",
+              "value": "pendente"
+            },
+            {
+              "id": "exp",
+              "name": "expira_em",
+              "type": "string",
+              "value": "={{ $now.plus({ hours: 2 }).toISO() }}"
+            },
+            {
+              "id": "ori",
+              "name": "solicitacao_origem",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "u",
+              "name": "unidade",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.unidade }}"
+            },
+            {
+              "id": "nid",
+              "name": "network_id",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.network_id }}"
+            },
+            {
+              "id": "ac",
+              "name": "acao",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.acao }}"
+            },
+            {
+              "id": "va",
+              "name": "valor",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.valor }}"
+            },
+            {
+              "id": "ca",
+              "name": "config_antes",
+              "type": "string",
+              "value": "={{ $json.config_antes }}"
+            },
+            {
+              "id": "pm",
+              "name": "parametros",
+              "type": "string",
+              "value": "={{ $json.parametros }}"
+            },
+            {
+              "id": "pr",
+              "name": "parametros_resumo",
+              "type": "string",
+              "value": "={{ $json.parametros_resumo }}"
+            },
+            {
+              "id": "c1",
+              "name": "configuracao_atual",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.configuracao_atual }}"
+            },
+            {
+              "id": "c2",
+              "name": "configuracao_proposta",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.configuracao_proposta }}"
+            },
+            {
+              "id": "c3",
+              "name": "motivo",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.motivo }}"
+            },
+            {
+              "id": "c4",
+              "name": "risco",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.risco }}"
+            },
+            {
+              "id": "c5",
+              "name": "como_desfazer",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.como_desfazer }}"
+            },
+            {
+              "id": "c6",
+              "name": "janela_sugerida",
+              "type": "string",
+              "value": "={{ $(\"Valida pedido e acha network\").item.json.janela_sugerida }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6795422b-60d5-4e4c-aecf-eebb75d6d0ed",
+      "name": "Substitui pedidos pendentes iguais",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        496,
+        960
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "unidade",
+              "condition": "eq",
+              "keyValue": "={{ $json.unidade }}"
+            },
+            {
+              "keyName": "acao",
+              "condition": "eq",
+              "keyValue": "={{ $json.acao }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "substituida",
+            "decidido_em": "={{ $now.toISO() }}",
+            "resultado": "=Substituída por {{ $json.solicitacao_id }}"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "2d11da4d-a269-4318-a4ec-86468727bf41",
+      "name": "Registra solicitação pendente",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        496,
+        128
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "solicitacao_id": "={{ $(\"Monta solicitação\").first().json.solicitacao_id }}",
+            "unidade": "={{ $(\"Monta solicitação\").first().json.unidade }}",
+            "network_id": "={{ $(\"Monta solicitação\").first().json.network_id }}",
+            "acao": "={{ $(\"Monta solicitação\").first().json.acao }}",
+            "valor": "={{ $(\"Monta solicitação\").first().json.valor }}",
+            "config_antes": "={{ $(\"Monta solicitação\").first().json.config_antes }}",
+            "configuracao_atual": "={{ $(\"Monta solicitação\").first().json.configuracao_atual }}",
+            "configuracao_proposta": "={{ $(\"Monta solicitação\").first().json.configuracao_proposta }}",
+            "motivo": "={{ $(\"Monta solicitação\").first().json.motivo }}",
+            "risco": "={{ $(\"Monta solicitação\").first().json.risco }}",
+            "como_desfazer": "={{ $(\"Monta solicitação\").first().json.como_desfazer }}",
+            "janela_sugerida": "={{ $(\"Monta solicitação\").first().json.janela_sugerida }}",
+            "status": "={{ $(\"Monta solicitação\").first().json.status }}",
+            "expira_em": "={{ $(\"Monta solicitação\").first().json.expira_em }}",
+            "solicitacao_origem": "",
+            "parametros": "={{ $(\"Monta solicitação\").first().json.parametros }}"
+          },
+          "schema": [
+            {
+              "id": "solicitacao_id",
+              "displayName": "solicitacao_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "network_id",
+              "displayName": "network_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acao",
+              "displayName": "acao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "valor",
+              "displayName": "valor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "config_antes",
+              "displayName": "config_antes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "configuracao_atual",
+              "displayName": "configuracao_atual",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "configuracao_proposta",
+              "displayName": "configuracao_proposta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "risco",
+              "displayName": "risco",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "como_desfazer",
+              "displayName": "como_desfazer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "janela_sugerida",
+              "displayName": "janela_sugerida",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expira_em",
+              "displayName": "expira_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "solicitacao_origem",
+              "displayName": "solicitacao_origem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "parametros",
+              "displayName": "parametros",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5972785d-8566-400f-a40c-a550eed64bef",
+      "name": "Monta e-mail de aprovação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// ---------- Assinatura dos links de aprovação (HMAC-SHA256): cada aprovador tem um link próprio ----------\nconst SEGREDO_LINKS = '<ID>';\nconst assinar = (() => {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const utf8 = s => Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));\n  const sha = (bytes) => {\n    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n    const m = bytes.slice(); const len = m.length * 8; m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n    for (let i = 7; i >= 0; i--) m.push(Math.floor(len / 2 ** (8 * i)) & 0xff);\n    const r = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n    for (let o = 0; o < m.length; o += 64) {\n      for (let t = 0; t < 16; t++) W[t] = (m[o + 4 * t] << 24) | (m[o + 4 * t + 1] << 16) | (m[o + 4 * t + 2] << 8) | m[o + 4 * t + 3];\n      for (let t = 16; t < 64; t++) { const s0 = r(W[t - 15], 7) ^ r(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = r(W[t - 2], 17) ^ r(W[t - 2], 19) ^ (W[t - 2] >>> 10); W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0; }\n      let [a, b, c, d, e, f, g, h] = H;\n      for (let t = 0; t < 64; t++) { const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[t] + W[t]) | 0, S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0; }\n      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n    }\n    const out = []; H.forEach(x => { for (let i = 3; i >= 0; i--) out.push((x >>> (8 * i)) & 0xff); }); return out;\n  };\n  const hmac = (key, msg) => { let k = utf8(key); if (k.length > 64) k = sha(k); while (k.length < 64) k.push(0); const ip = k.map(b => b ^ 0x36), op = k.map(b => b ^ 0x5c); return sha(op.concat(sha(ip.concat(utf8(msg))))); };\n  return (id, papel) => hmac(SEGREDO_LINKS, String(id) + '|' + papel).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);\n})();\nconst m = $('Monta solicitação').first().json;\nconst REMETENTE = '<EMAIL>';\nconst NOME = 'Automação Infra';\nconst APROVADOR = '<EMAIL>';\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\n/g, '<br>');\nconst base = '<N8N_BASE_URL>' + encodeURIComponent(m.solicitacao_id) + '&t=' + assinar(m.solicitacao_id, 'master') + '&decisao=';\n\n// ---------- Explicação em linguagem simples (para qualquer pessoa entender o pedido) ----------\nfunction explicar(r) {\n  let prm = {}; try { prm = typeof r.parametros === 'string' ? JSON.parse(r.parametros || '{}') : (r.parametros || {}); } catch (e) {}\n  let antes = {}; try { antes = typeof r.config_antes === 'string' ? JSON.parse(r.config_antes || '{}') : (r.config_antes || {}); } catch (e) {}\n  const W = (x) => String(x || '').toUpperCase().replace(/^WAN/, 'WAN ');\n  const ligar = ['ativar', 'adicionar'].includes(String(r.valor));\n  const L = ligar ? 'Ligar' : 'Desligar';\n  const mapa = {\n    destino_monitoramento: { titulo: 'Configurar os destinos de monitoramento da internet', efeito: 'O Meraki passa a medir perda e latência de cada WAN usando esses endereços.', impacto: 'Sem impacto para os usuários.' },\n    firmware_agendar: { titulo: 'Agendar atualização de firmware', efeito: 'O equipamento é atualizado no horário agendado.', impacto: 'Durante a atualização o equipamento reinicia: alguns minutos sem rede na unidade. Prefira fora do expediente.' },\n    renomear_equipamento: { titulo: 'Renomear equipamento', efeito: 'Só muda o nome exibido no Dashboard.', impacto: 'Sem impacto para os usuários.' },\n    wan_principal: { titulo: 'Trocar a internet principal: ' + (antes.defaultUplink ? W(antes.defaultUplink) : 'WAN atual') + ' → ' + W(r.valor), efeito: 'Todo o tráfego da unidade passa a sair pela ' + W(r.valor) + '. A ' + (antes.defaultUplink ? W(antes.defaultUplink) : 'outra WAN') + ' fica como reserva.', impacto: 'Conexões em andamento (chamadas, VPN, downloads) podem cair por alguns segundos e reconectam sozinhas.' },\n    load_balance: { titulo: L + ' o balanceamento entre as duas internets', efeito: ligar ? 'O tráfego passa a ser dividido entre a WAN 1 e a WAN 2, conforme a banda de cada uma.' : 'Todo o tráfego volta a sair só pela internet principal; a outra fica de reserva.', impacto: 'Sem queda esperada; as conexões novas seguem a nova regra.' },\n    ativo_ativo: { titulo: L + ' a VPN nas duas internets (AutoVPN ativo-ativo)', efeito: ligar ? 'A VPN com os hubs (Google, <UNIDADE> e <UNIDADE>) fica conectada pelas duas internets ao mesmo tempo, e a troca na falha fica quase instantânea.' : 'A VPN passa a usar só a internet principal.', impacto: 'Os túneis são renegociados; pode haver uma oscilação de poucos segundos.' },\n    failover_imediato: { titulo: L + ' a troca imediata de internet quando ela cair', efeito: ligar ? 'Se a internet principal cair, as conexões migram na hora para a outra, sem esperar.' : 'A migração na queda volta ao comportamento padrão, mais lento.', impacto: 'Nenhum impacto no momento da mudança.' },\n    sdwan_desempenho: { titulo: ligar ? 'Ligar a troca automática de internet por qualidade' : 'Remover a troca automática de internet por qualidade', efeito: ligar ? 'O equipamento passa a trocar de internet sozinho quando a principal ficar ruim (perda, atraso ou oscilação), e não só quando cair.' : 'O equipamento volta a trocar de internet só quando ela cair.', impacto: 'Nenhum impacto imediato; a troca só acontece quando a qualidade cair.' },\n    banda_wan: { titulo: 'Ajustar a velocidade configurada da ' + W(r.valor), efeito: 'O equipamento passa a usar a nova velocidade para dividir e priorizar o tráfego.', impacto: 'Sem queda; muda como o tráfego é distribuído e priorizado.' },\n    regra_shaping_mx: { titulo: (ligar ? 'Adicionar' : 'Remover') + ' regra de prioridade ou limite de tráfego', efeito: 'Muda a prioridade ou o limite de banda de um tipo de tráfego (ex.: vídeo, atualizações, voz).', impacto: 'As aplicações da regra podem ficar mais rápidas ou mais lentas.' },\n    preferencia_uplink: { titulo: (ligar ? 'Adicionar' : 'Remover') + ' regra para enviar um tráfego específico por uma das internets', efeito: 'Um tipo de tráfego passa (ou deixa de) sair por uma internet específica.', impacto: 'Só o tráfego da regra é afetado.' },\n    limite_global_cliente: { titulo: 'Definir limite de banda por usuário', efeito: 'Cada dispositivo passa a ter um teto de velocidade.', impacto: 'Quem usa muita banda pode perceber lentidão.' },\n    shaping_ssid: { titulo: 'Ajustar limites ou prioridades do Wi-Fi', efeito: 'Muda a velocidade ou a prioridade do tráfego em uma rede Wi-Fi.', impacto: 'Os usuários desse Wi-Fi podem perceber mudança de velocidade.' },\n  };\n  const fw = { firewall_l3_mx: 'regra de firewall de saída', firewall_l7_mx: 'bloqueio de aplicação ou categoria (firewall L7)', firewall_inbound_mx: 'regra de firewall de entrada', port_forwarding: 'redirecionamento de porta (acesso de fora para dentro)', nat_1to1: 'NAT 1:1', firewall_l3_ssid: 'regra de firewall do Wi-Fi', firewall_l7_ssid: 'bloqueio de aplicação no Wi-Fi', firewall_vpn_org: 'regra de firewall da VPN (vale para TODAS as unidades)' };\n  const verbo = { adicionar: 'Adicionar', alterar: 'Alterar', remover: 'Remover', acesso_lan: 'Alterar o acesso à rede local' };\n  let x = mapa[r.acao];\n  if (!x && fw[r.acao]) x = { titulo: (verbo[r.valor] || r.valor) + ' ' + fw[r.acao], efeito: 'Muda o que é permitido ou bloqueado na rede.', impacto: (r.valor === 'remover' || /deny/i.test(JSON.stringify(prm.entrada || {}))) ? 'Atenção: se estiver errada, pode bloquear acessos legítimos.' : 'Atenção: pode liberar um acesso que hoje é bloqueado.' };\n  if (!x) x = { titulo: r.acao + ' = ' + r.valor, efeito: '', impacto: '' };\n  return Object.assign({}, x, { detalhe: prm.resumo || r.parametros_resumo || '' });\n}\n\nconst ex = explicar(m);\nconst venceTxt = DateTime.fromISO(String(m.expira_em)).setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm');\nconst linha = (t, v) => v ? '<tr><td style=\"padding:9px 12px;background:#f5f8fc;width:32%;vertical-align:top;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">' + t + '</td><td style=\"padding:9px 12px;vertical-align:top;border-bottom:1px solid #e5e7eb\">' + esc(v) + '</td></tr>' : '';\nconst html = '<div style=\"font-family:Arial,sans-serif;max-width:680px;color:#1f2937;line-height:1.45\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\"\n  + '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px\">Pedido de aprovação · Rede Meraki</div>'\n  + '<h2 style=\"margin:4px 0 6px;color:#00223F;font-size:22px\">' + esc(ex.titulo) + '</h2>'\n  + '<div style=\"font-size:15px;margin-bottom:12px\">Unidade: <b>' + esc(m.unidade) + '</b></div>'\n  + '<div style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:12px 14px;margin:12px 0;font-size:14px\"><b>Por que:</b> ' + esc(m.motivo || 'motivo não informado') + '</div>'\n  + '<table style=\"border-collapse:collapse;width:100%;font-size:14px;margin:8px 0\">'\n  + linha('O que vai acontecer', ex.efeito) + linha('Impacto para os usuários', ex.impacto) + linha('Como está hoje', m.configuracao_atual) + linha('Como vai ficar', m.configuracao_proposta) + linha('Riscos', m.risco) + linha('Como desfazer', m.como_desfazer) + linha('Melhor horário', m.janela_sugerida)\n  + '</table>'\n  + '<p style=\"font-size:13px;color:#374151\"><b>Segurança:</b> o pedido vale até <b>' + venceTxt + '</b>. Antes de aplicar, o sistema confere de novo a configuração e a qualidade das internets nos últimos 30 minutos; se algo não bater, <b>nada é alterado</b>.</p>'\n  + '<p style=\"margin:18px 0\"><a href=\"' + base + 'aprovado\" style=\"background:#188038;color:#ffffff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block\">Aprovar</a>&nbsp;&nbsp;&nbsp;<a href=\"' + base + 'rejeitado\" style=\"background:#b3261e;color:#ffffff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block\">Rejeitar</a></p>'\n  + '<p style=\"font-size:12px;color:#6b7280\">Aprovar abre uma página de confirmação: a mudança só é feita depois que você clicar em Confirmar.</p>'\n  + '<hr style=\"border:0;border-top:1px solid #e5e7eb;margin:16px 0\"><p style=\"font-size:11px;color:#9ca3af\">Detalhe técnico: ' + esc(m.acao) + ' = ' + esc(m.valor) + (ex.detalhe ? ' · ' + esc(ex.detalhe) : '') + ' · Pedido ' + esc(m.solicitacao_id) + '</p></div>';\nconst b64 = t => Buffer.from(t, 'utf8').toString('base64');\nconst assunto = '[Aprovação] ' + ex.titulo + ' · ' + m.unidade + ' (' + m.solicitacao_id + ')';\n// Logo embutido no e-mail (inline, Content-ID): aparece mesmo quando o cliente bloqueia imagens externas\nconst LOGO_URL = '<URL>';\nconst LOGO_B64 = '<BASE64_BLOB>';\nconst BND = 'empresa_' + Date.now().toString(36);\nconst linhas76 = s => s.match(/.{1,76}/g).join('\\r\\n');\nconst mime = [\n  'From: =?UTF-8?B?' + b64(NOME) + '?= <' + REMETENTE + '>',\n  'To: ' + APROVADOR,\n  'Reply-To: ' + REMETENTE,\n  'Subject: =?UTF-8?B?' + b64(assunto) + '?=',\n  'MIME-Version: 1.0',\n  'Content-Type: multipart/related; boundary=\"' + BND + '\"',\n  '',\n  '--' + BND,\n  'Content-Type: text/html; charset=UTF-8',\n  'Content-Transfer-Encoding: base64',\n  '',\n  linhas76(b64(html.split(LOGO_URL).join('cid:logo-<EMPRESA>'))),\n  '--' + BND,\n  'Content-Type: image/png; name=\"<EMPRESA>.png\"',\n  'Content-Transfer-Encoding: base64',\n  'Content-ID: <logo-<EMPRESA>>',\n  'Content-Disposition: inline; filename=\"<EMPRESA>.png\"',\n  '',\n  linhas76(LOGO_B64),\n  '--' + BND + '--',\n  ''\n].join('\\r\\n');\nconst raw = Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\nreturn [{ json: { fluxo: 'uplink', solicitacao_id: m.solicitacao_id, assunto, link_master: base, html_aprovacao: html, assinatura_novo: assinar(m.solicitacao_id, 'novo'), raw, titulo: ex.titulo, efeito: ex.efeito } }];"
+      }
+    },
+    {
+      "id": "8ef7286b-77a6-4f34-9f41-cd1ec63aaa69",
+      "name": "Envia e-mail ao aprovador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        128
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<URL>",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "e6b2296a-dacb-4c96-99d9-cb6412fd0320",
+      "name": "Resposta ao agente",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1168,
+        128
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "solicitacao_id",
+              "type": "string",
+              "value": "={{ $(\"Monta solicitação\").first().json.solicitacao_id }}"
+            },
+            {
+              "id": "r2",
+              "name": "status",
+              "type": "string",
+              "value": "pendente"
+            },
+            {
+              "id": "r3",
+              "name": "mensagem",
+              "type": "string",
+              "value": "=Pedido enviado para aprovação por e-mail: {{ $('Monta e-mail de aprovação').first().json.titulo }} em {{ $('Monta solicitação').first().json.unidade }}. O que vai acontecer: {{ $('Monta e-mail de aprovação').first().json.efeito }} Nada foi alterado ainda: a mudança só é aplicada depois de Aprovar e Confirmar, e o sistema revalida a qualidade das internets antes de aplicar. Pedido {{ $('Monta solicitação').first().json.solicitacao_id }}, válido por 2h (pedidos iguais pendentes foram substituídos)."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dd565be3-2b58-4783-bb5f-a50997631be5",
+      "name": "Recebe decisão do aprovador",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        224
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "meraki-aprovacao",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "1c3f4bfe-9ef7-4493-8c53-ff379bdbff16",
+      "name": "Busca solicitação (link)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -400,
+        352
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.query.id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "96ea3486-c831-40ba-b570-7ffe7bc8d807",
+      "name": "Monta página de decisão",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -176,
+        352
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const __T = (() => { for (const n of ['Recebe confirmação', 'Recebe decisão', 'Recebe decisão do aprovador']) { try { const j = $(n).first().json; const v = (j.body && j.body.t) || (j.query && j.query.t); if (v) return String(v).replace(/[^a-f0-9]/gi, ''); } catch (e) {} } return ''; })();\n// ---------- Assinatura dos links de aprovação (HMAC-SHA256): cada aprovador tem um link próprio ----------\nconst SEGREDO_LINKS = '<ID>';\nconst assinar = (() => {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const utf8 = s => Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));\n  const sha = (bytes) => {\n    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n    const m = bytes.slice(); const len = m.length * 8; m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n    for (let i = 7; i >= 0; i--) m.push(Math.floor(len / 2 ** (8 * i)) & 0xff);\n    const r = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n    for (let o = 0; o < m.length; o += 64) {\n      for (let t = 0; t < 16; t++) W[t] = (m[o + 4 * t] << 24) | (m[o + 4 * t + 1] << 16) | (m[o + 4 * t + 2] << 8) | m[o + 4 * t + 3];\n      for (let t = 16; t < 64; t++) { const s0 = r(W[t - 15], 7) ^ r(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = r(W[t - 2], 17) ^ r(W[t - 2], 19) ^ (W[t - 2] >>> 10); W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0; }\n      let [a, b, c, d, e, f, g, h] = H;\n      for (let t = 0; t < 64; t++) { const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[t] + W[t]) | 0, S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0; }\n      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n    }\n    const out = []; H.forEach(x => { for (let i = 3; i >= 0; i--) out.push((x >>> (8 * i)) & 0xff); }); return out;\n  };\n  const hmac = (key, msg) => { let k = utf8(key); if (k.length > 64) k = sha(k); while (k.length < 64) k.push(0); const ip = k.map(b => b ^ 0x36), op = k.map(b => b ^ 0x5c); return sha(op.concat(sha(ip.concat(utf8(msg))))); };\n  return (id, papel) => hmac(SEGREDO_LINKS, String(id) + '|' + papel).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);\n})();\nconst q = $('Recebe decisão do aprovador').first().json.query || {};\nconst row = $input.first().json || {};\nconst ACT = '<N8N_BASE_URL>';\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst fmt = d => DateTime.fromJSDate(new Date(d)).setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm');\nconst pagina = (t, c) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.5\"><img src=\"<URL>\" alt=\"<EMPRESA>\" style=\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px\"><h3>' + t + '</h3>' + c + '</body></html>';\nconst form = (id, decisao, op, rotulo, cor) => '<form method=\"POST\" action=\"' + ACT + '\" style=\"display:inline-block;margin:6px 8px 6px 0\"><input type=\"hidden\" name=\"id\" value=\"' + esc(id) + '\"><input type=\"hidden\" name=\"t\" value=\"' + __T + '\"><input type=\"hidden\" name=\"decisao\" value=\"' + decisao + '\"><input type=\"hidden\" name=\"op\" value=\"' + op + '\"><button type=\"submit\" style=\"padding:10px 20px;font-size:15px;background:' + cor + ';color:#fff;border:0;border-radius:6px;cursor:pointer\">' + rotulo + '</button></form>';\n\n// ---------- Explicação em linguagem simples (para qualquer pessoa entender o pedido) ----------\nfunction explicar(r) {\n  let prm = {}; try { prm = typeof r.parametros === 'string' ? JSON.parse(r.parametros || '{}') : (r.parametros || {}); } catch (e) {}\n  let antes = {}; try { antes = typeof r.config_antes === 'string' ? JSON.parse(r.config_antes || '{}') : (r.config_antes || {}); } catch (e) {}\n  const W = (x) => String(x || '').toUpperCase().replace(/^WAN/, 'WAN ');\n  const ligar = ['ativar', 'adicionar'].includes(String(r.valor));\n  const L = ligar ? 'Ligar' : 'Desligar';\n  const mapa = {\n    destino_monitoramento: { titulo: 'Configurar os destinos de monitoramento da internet', efeito: 'O Meraki passa a medir perda e latência de cada WAN usando esses endereços.', impacto: 'Sem impacto para os usuários.' },\n    firmware_agendar: { titulo: 'Agendar atualização de firmware', efeito: 'O equipamento é atualizado no horário agendado.', impacto: 'Durante a atualização o equipamento reinicia: alguns minutos sem rede na unidade. Prefira fora do expediente.' },\n    renomear_equipamento: { titulo: 'Renomear equipamento', efeito: 'Só muda o nome exibido no Dashboard.', impacto: 'Sem impacto para os usuários.' },\n    wan_principal: { titulo: 'Trocar a internet principal: ' + (antes.defaultUplink ? W(antes.defaultUplink) : 'WAN atual') + ' → ' + W(r.valor), efeito: 'Todo o tráfego da unidade passa a sair pela ' + W(r.valor) + '. A ' + (antes.defaultUplink ? W(antes.defaultUplink) : 'outra WAN') + ' fica como reserva.', impacto: 'Conexões em andamento (chamadas, VPN, downloads) podem cair por alguns segundos e reconectam sozinhas.' },\n    load_balance: { titulo: L + ' o balanceamento entre as duas internets', efeito: ligar ? 'O tráfego passa a ser dividido entre a WAN 1 e a WAN 2, conforme a banda de cada uma.' : 'Todo o tráfego volta a sair só pela internet principal; a outra fica de reserva.', impacto: 'Sem queda esperada; as conexões novas seguem a nova regra.' },\n    ativo_ativo: { titulo: L + ' a VPN nas duas internets (AutoVPN ativo-ativo)', efeito: ligar ? 'A VPN com os hubs (Google, <UNIDADE> e <UNIDADE>) fica conectada pelas duas internets ao mesmo tempo, e a troca na falha fica quase instantânea.' : 'A VPN passa a usar só a internet principal.', impacto: 'Os túneis são renegociados; pode haver uma oscilação de poucos segundos.' },\n    failover_imediato: { titulo: L + ' a troca imediata de internet quando ela cair', efeito: ligar ? 'Se a internet principal cair, as conexões migram na hora para a outra, sem esperar.' : 'A migração na queda volta ao comportamento padrão, mais lento.', impacto: 'Nenhum impacto no momento da mudança.' },\n    sdwan_desempenho: { titulo: ligar ? 'Ligar a troca automática de internet por qualidade' : 'Remover a troca automática de internet por qualidade', efeito: ligar ? 'O equipamento passa a trocar de internet sozinho quando a principal ficar ruim (perda, atraso ou oscilação), e não só quando cair.' : 'O equipamento volta a trocar de internet só quando ela cair.', impacto: 'Nenhum impacto imediato; a troca só acontece quando a qualidade cair.' },\n    banda_wan: { titulo: 'Ajustar a velocidade configurada da ' + W(r.valor), efeito: 'O equipamento passa a usar a nova velocidade para dividir e priorizar o tráfego.', impacto: 'Sem queda; muda como o tráfego é distribuído e priorizado.' },\n    regra_shaping_mx: { titulo: (ligar ? 'Adicionar' : 'Remover') + ' regra de prioridade ou limite de tráfego', efeito: 'Muda a prioridade ou o limite de banda de um tipo de tráfego (ex.: vídeo, atualizações, voz).', impacto: 'As aplicações da regra podem ficar mais rápidas ou mais lentas.' },\n    preferencia_uplink: { titulo: (ligar ? 'Adicionar' : 'Remover') + ' regra para enviar um tráfego específico por uma das internets', efeito: 'Um tipo de tráfego passa (ou deixa de) sair por uma internet específica.', impacto: 'Só o tráfego da regra é afetado.' },\n    limite_global_cliente: { titulo: 'Definir limite de banda por usuário', efeito: 'Cada dispositivo passa a ter um teto de velocidade.', impacto: 'Quem usa muita banda pode perceber lentidão.' },\n    shaping_ssid: { titulo: 'Ajustar limites ou prioridades do Wi-Fi', efeito: 'Muda a velocidade ou a prioridade do tráfego em uma rede Wi-Fi.', impacto: 'Os usuários desse Wi-Fi podem perceber mudança de velocidade.' },\n  };\n  const fw = { firewall_l3_mx: 'regra de firewall de saída', firewall_l7_mx: 'bloqueio de aplicação ou categoria (firewall L7)', firewall_inbound_mx: 'regra de firewall de entrada', port_forwarding: 'redirecionamento de porta (acesso de fora para dentro)', nat_1to1: 'NAT 1:1', firewall_l3_ssid: 'regra de firewall do Wi-Fi', firewall_l7_ssid: 'bloqueio de aplicação no Wi-Fi', firewall_vpn_org: 'regra de firewall da VPN (vale para TODAS as unidades)' };\n  const verbo = { adicionar: 'Adicionar', alterar: 'Alterar', remover: 'Remover', acesso_lan: 'Alterar o acesso à rede local' };\n  let x = mapa[r.acao];\n  if (!x && fw[r.acao]) x = { titulo: (verbo[r.valor] || r.valor) + ' ' + fw[r.acao], efeito: 'Muda o que é permitido ou bloqueado na rede.', impacto: (r.valor === 'remover' || /deny/i.test(JSON.stringify(prm.entrada || {}))) ? 'Atenção: se estiver errada, pode bloquear acessos legítimos.' : 'Atenção: pode liberar um acesso que hoje é bloqueado.' };\n  if (!x) x = { titulo: r.acao + ' = ' + r.valor, efeito: '', impacto: '' };\n  return Object.assign({}, x, { detalhe: prm.resumo || r.parametros_resumo || '' });\n}\n\nconst resumo = r => { const ex = explicar(r); return '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase\">Unidade: ' + esc(r.unidade) + '</div><h2 style=\"margin:4px 0 8px;color:#00223F\">' + esc(ex.titulo) + '</h2>' + (r.motivo ? '<p style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:10px 12px\"><b>Por que:</b> ' + esc(r.motivo) + '</p>' : '') + '<p><b>O que vai acontecer:</b> ' + esc(ex.efeito) + '<br><b>Impacto para os usuários:</b> ' + esc(ex.impacto) + '</p>' + (r.como_desfazer ? '<p><b>Como desfazer:</b> ' + esc(r.como_desfazer) + '</p>' : '') + '<p style=\"font-size:12px;color:#6b7280\">Detalhe técnico: ' + esc(r.acao) + ' = ' + esc(r.valor) + (ex.detalhe ? ' · ' + esc(ex.detalhe) : '') + '</p>'; };\nlet html;\nif (row.solicitacao_id && String(q.t || '') !== assinar(row.solicitacao_id, 'master')) {\n  html = pagina('Link inválido', '<p>Este link não é o da aprovação final (ou foi alterado). Use o link do e-mail enviado ao aprovador final. Nada foi alterado.</p>');\n} else if (!row.solicitacao_id) {\n  html = pagina('Solicitação não encontrada', '<p>' + esc(q.id) + ' não existe. Nada foi alterado.</p>');\n} else {\n  const venc = row.expira_em ? new Date(row.expira_em) : new Date(new Date(row.createdAt).getTime() + <ID>);\n  const vencida = row.status === 'expirada' || (row.status === 'pendente' && venc.getTime() < Date.now());\n  if (row.status !== 'pendente' && row.status !== 'expirada') {\n    html = pagina('Solicitação ' + esc(row.solicitacao_id), '<p>Já decidida: <b>' + esc(row.status) + '</b>' + (row.decidido_em ? ' em ' + fmt(row.decidido_em) : '') + '. Nada foi alterado agora.</p>' + (row.resultado ? '<p>' + esc(row.resultado) + '</p>' : ''));\n  } else if (q.decisao !== 'aprovado') {\n    html = pagina('Rejeitar ' + esc(row.solicitacao_id) + '?', resumo(row) + '<p>Nada será alterado no Meraki.</p>' + form(row.solicitacao_id, 'rejeitado', 'decidir', 'Confirmar rejeição', '#b3261e'));\n  } else if (vencida) {\n    html = pagina('⏰ Solicitação expirada', resumo(row) + '<p>Venceu em ' + fmt(venc) + '. <b>Nada foi aplicado.</b> Os números do pedido podem não valer mais.</p>'\n      + form(row.solicitacao_id, 'aprovado', 'revalidar', 'Refazer teste desta unidade', '#1a73e8')\n      + form(row.solicitacao_id, 'aprovado', 'relatorio', 'Refazer teste de todas (só relatório)', '#5f6368')\n      + '<p style=\"color:#555;font-size:13px\">Desta unidade: mede agora e, se a mudança ainda fizer sentido, mostra os números novos e um Confirmar válido por 15 min. De todas: só envia o relatório completo ao Google Chat; não aprova nada.</p>');\n  } else {\n    html = pagina('Aprovar e aplicar ' + esc(row.solicitacao_id) + '?', resumo(row) + '<p>Válida até ' + fmt(venc) + '. Ao confirmar, o sistema confere de novo a configuração, o status da WAN de destino e a perda até o vMX Google nos últimos 30 min. Se algo não bater, nada é aplicado.</p>' + form(row.solicitacao_id, 'aprovado', 'decidir', 'Confirmar e aplicar', '#188038'));\n  }\n}\nreturn [{ json: { html } }];"
+      }
+    },
+    {
+      "id": "8f290700-11a0-4f0a-bfeb-5a79a0cdda99",
+      "name": "Mostra página de decisão",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        496,
+        352
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Monta página de decisão\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "625d3be9-4571-4119-a60f-6d7ae75705ad",
+      "name": "Recebe confirmação",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -672,
+        448
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "meraki-aprovacao",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "73c2342a-5de2-4a82-bb93-370e6e9716a7",
+      "name": "Busca solicitação",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -400,
+        768
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.body.id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "7eea2461-8d49-45b0-b0a8-637696314fb9",
+      "name": "Avalia pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -176,
+        768
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const __T = (() => { for (const n of ['Recebe confirmação', 'Recebe decisão', 'Recebe decisão do aprovador']) { try { const j = $(n).first().json; const v = (j.body && j.body.t) || (j.query && j.query.t); if (v) return String(v).replace(/[^a-f0-9]/gi, ''); } catch (e) {} } return ''; })();\n// ---------- Assinatura dos links de aprovação (HMAC-SHA256): cada aprovador tem um link próprio ----------\nconst SEGREDO_LINKS = '<ID>';\nconst assinar = (() => {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const utf8 = s => Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));\n  const sha = (bytes) => {\n    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n    const m = bytes.slice(); const len = m.length * 8; m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n    for (let i = 7; i >= 0; i--) m.push(Math.floor(len / 2 ** (8 * i)) & 0xff);\n    const r = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n    for (let o = 0; o < m.length; o += 64) {\n      for (let t = 0; t < 16; t++) W[t] = (m[o + 4 * t] << 24) | (m[o + 4 * t + 1] << 16) | (m[o + 4 * t + 2] << 8) | m[o + 4 * t + 3];\n      for (let t = 16; t < 64; t++) { const s0 = r(W[t - 15], 7) ^ r(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = r(W[t - 2], 17) ^ r(W[t - 2], 19) ^ (W[t - 2] >>> 10); W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0; }\n      let [a, b, c, d, e, f, g, h] = H;\n      for (let t = 0; t < 64; t++) { const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[t] + W[t]) | 0, S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0; }\n      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n    }\n    const out = []; H.forEach(x => { for (let i = 3; i >= 0; i--) out.push((x >>> (8 * i)) & 0xff); }); return out;\n  };\n  const hmac = (key, msg) => { let k = utf8(key); if (k.length > 64) k = sha(k); while (k.length < 64) k.push(0); const ip = k.map(b => b ^ 0x36), op = k.map(b => b ^ 0x5c); return sha(op.concat(sha(ip.concat(utf8(msg))))); };\n  return (id, papel) => hmac(SEGREDO_LINKS, String(id) + '|' + papel).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);\n})();\nconst b = $('Recebe confirmação').first().json.body || {};\nconst row = $input.first().json || {};\nconst op = String(b.op || 'decidir');\nconst ACT = '<N8N_BASE_URL>';\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst fmt = d => DateTime.fromJSDate(new Date(d)).setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm');\nconst pagina = (t, c) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.5\"><img src=\"<URL>\" alt=\"<EMPRESA>\" style=\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px\"><h3>' + t + '</h3>' + c + '</body></html>';\nconst form = (id, decisao, o, rotulo, cor) => '<form method=\"POST\" action=\"' + ACT + '\" style=\"display:inline-block;margin:6px 8px 6px 0\"><input type=\"hidden\" name=\"id\" value=\"' + esc(id) + '\"><input type=\"hidden\" name=\"t\" value=\"' + __T + '\"><input type=\"hidden\" name=\"decisao\" value=\"' + decisao + '\"><input type=\"hidden\" name=\"op\" value=\"' + o + '\"><button type=\"submit\" style=\"padding:10px 20px;font-size:15px;background:' + cor + ';color:#fff;border:0;border-radius:6px;cursor:pointer\">' + rotulo + '</button></form>';\nconst sai = (caminho, html, extra) => [{ json: Object.assign({}, row, extra || {}, { caminho, html }) }];\n\nif (op === 'relatorio') return sai('relatorio', pagina('📊 Relatório completo disparado', '<p>O relatório de todas as unidades está sendo gerado agora e chega no Google Chat em cerca de 2 minutos. É só informativo: nenhuma mudança é aprovada por ele.</p>'));\nif (row.solicitacao_id && String(b.t || '') !== assinar(row.solicitacao_id, 'master')) return sai('nao_encontrada', pagina('Link inválido', '<p>Este link não é o da aprovação final (ou foi alterado). Use o link do e-mail enviado ao aprovador final. Nada foi alterado.</p>'));\nif (!row.solicitacao_id) return sai('nao_encontrada', pagina('Solicitação não encontrada', '<p>' + esc(b.id) + ' não existe. Nada foi alterado.</p>'));\nconst aberta = row.status === 'pendente' || row.status === 'expirada';\nif (!aberta) return sai('nao_encontrada', pagina('Solicitação ' + esc(row.solicitacao_id), '<p>Já decidida: <b>' + esc(row.status) + '</b>. Nada foi alterado agora.</p>' + (row.resultado ? '<p>' + esc(row.resultado) + '</p>' : '')));\nif (b.decisao === 'rejeitado') return sai('rejeitada', pagina('❌ Solicitação ' + esc(row.solicitacao_id) + ' rejeitada', '<p>' + esc(row.unidade) + ': ' + esc(row.acao) + ' = ' + esc(row.valor) + '. Nada foi alterado no Meraki.</p>'));\nif (op === 'revalidar') return sai('revalidar', '');\nconst venc = row.expira_em ? new Date(row.expira_em) : new Date(new Date(row.createdAt).getTime() + <ID>);\nif (row.status === 'expirada' || venc.getTime() < Date.now()) {\n  return sai('expirada', pagina('⏰ Solicitação expirada', '<p><b>Unidade:</b> ' + esc(row.unidade) + '<br><b>Ação:</b> ' + esc(row.acao) + ' = ' + esc(row.valor) + '</p><p>Venceu em ' + fmt(venc) + '. <b>Nada foi aplicado.</b></p>'\n    + form(row.solicitacao_id, 'aprovado', 'revalidar', 'Refazer teste desta unidade', '#1a73e8')\n    + form(row.solicitacao_id, 'aprovado', 'relatorio', 'Refazer teste de todas (só relatório)', '#5f6368')));\n}\nreturn sai('checar', '');"
+      }
+    },
+    {
+      "id": "aefc3f06-13d1-42a9-817c-8e9c3a1ad3f7",
+      "name": "Roteia pedido",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        48,
+        752
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.caminho }}",
+                    "rightValue": "^(checar|revalidar)$",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Revalidar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.caminho }}",
+                    "rightValue": "rejeitada",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Rejeitar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.caminho }}",
+                    "rightValue": "expirada",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Expirada"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.caminho }}",
+                    "rightValue": "relatorio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Relatório"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Não encontrada"
+        }
+      }
+    },
+    {
+      "id": "5df09a14-0b82-4bf6-93e7-1f7597464b3c",
+      "name": "Lê config agora",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        272,
+        768
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ (() => { try { return JSON.parse($json.parametros || \"{}\").url_leitura || \"\"; } catch (e) { return \"\"; } })() || (\"https://api.meraki.com/api/v1/networks/\" + $json.network_id + \"/appliance/trafficShaping/uplinkSelection\") }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "cfg_raw"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "7735f9d1-f681-42af-bdad-1d54643bf8c1",
+      "name": "Lê status das WANs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        496,
+        1152
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/appliance/uplink/statuses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "networkIds[]",
+              "value": "={{ $(\"Avalia pedido\").first().json.network_id }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "status_raw"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "1d26a0ea-43b3-4bfd-bcb9-21e47690d5f6",
+      "name": "Lê túneis últimos 30 min",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        768
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/appliance/vpn/stats",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "networkIds[]",
+              "value": "={{ $(\"Avalia pedido\").first().json.network_id }}"
+            },
+            {
+              "name": "timespan",
+              "value": "1800"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "vpn_raw"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "c8557b9e-64b7-476f-a063-ad7346394ff7",
+      "name": "Avalia revalidação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        768
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const __T = (() => { for (const n of ['Recebe confirmação', 'Recebe decisão', 'Recebe decisão do aprovador']) { try { const j = $(n).first().json; const v = (j.body && j.body.t) || (j.query && j.query.t); if (v) return String(v).replace(/[^a-f0-9]/gi, ''); } catch (e) {} } return ''; })();\nconst p = $('Avalia pedido').first().json;\nconst PERDA_MAX = 2; // % média até o vMX Google, últimos 30 min\nconst ACT = '<N8N_BASE_URL>';\nconst TZ = 'America/Sao_Paulo';\nconst parse = v => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return null; } };\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst r1 = v => Math.round(Number(v) * 10) / 10;\nconst pagina = (t, c) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.5\"><img src=\"<URL>\" alt=\"<EMPRESA>\" style=\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px\"><h3>' + t + '</h3>' + c + '</body></html>';\nconst sel = parse($('Lê config agora').first().json.cfg_raw) || {};\nlet sts = parse($('Lê status das WANs').first().json.status_raw) || [];\nlet vpn = parse($input.first().json.vpn_raw) || [];\nif (!Array.isArray(sts)) sts = [sts];\nif (!Array.isArray(vpn)) vpn = [vpn];\n\nconst canon = x => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v)) ? Object.keys(v).sort().reduce((a, kk) => { a[kk] = v[kk]; return a; }, {}) : v);\nconst LEG = ['load_balance', 'ativo_ativo', 'wan_principal'];\nconst semDefault = arr => { const a = (arr || []).slice(); if (a.length && String(a[a.length - 1].comment || '') === 'Default rule') a.pop(); return a; };\nconst extrair = (acao, o, valor) => {\n  o = o || {};\n  if (acao === 'destino_monitoramento') return (o.destinations || []).map(d => ({ ip: d.ip, description: d.description || '', default: !!d.default }));\n  if (acao === 'firmware_agendar') { const pr = o.products || {}; return Object.keys(pr).sort().reduce((a, k) => { const v = pr[k] || {}; a[k] = { atual: (v.currentVersion || {}).shortName || null, proxima: v.nextUpgrade && v.nextUpgrade.toVersion && v.nextUpgrade.toVersion.id ? { versao: v.nextUpgrade.toVersion.shortName || String(v.nextUpgrade.toVersion.id), quando: String(v.nextUpgrade.time || '').replace(/\\.\\d+Z$/, 'Z') } : null }; return a; }, {}); }\n  if (acao === 'renomear_equipamento') return (Array.isArray(o) ? o : []).map(d => ({ nome: d.name || '', modelo: d.model })).sort((a, b) => (a.modelo + '|' + a.nome).localeCompare(b.modelo + '|' + b.nome));\n  if (acao === 'failover_imediato') return { immediate: !!(o.failoverAndFailback && o.failoverAndFailback.immediate && o.failoverAndFailback.immediate.enabled) };\n  if (acao === 'sdwan_desempenho') return o.vpnTrafficUplinkPreferences || [];\n  if (LEG.includes(acao)) return { defaultUplink: o.defaultUplink, loadBalancingEnabled: o.loadBalancingEnabled, activeActiveAutoVpnEnabled: o.activeActiveAutoVpnEnabled };\n  if (acao === 'banda_wan') return o.bandwidthLimits || {};\n  if (acao === 'regra_shaping_mx') return { defaultRulesEnabled: !!o.defaultRulesEnabled, rules: o.rules || [] };\n  if (acao === 'preferencia_uplink') return o.wanTrafficUplinkPreferences || [];\n  if (acao === 'limite_global_cliente') return o.globalBandwidthLimits || {};\n  if (acao === 'shaping_ssid' && valor === 'limites') return { perClientBandwidthLimitUp: o.perClientBandwidthLimitUp || 0, perClientBandwidthLimitDown: o.perClientBandwidthLimitDown || 0, perSsidBandwidthLimitUp: o.perSsidBandwidthLimitUp || 0, perSsidBandwidthLimitDown: o.perSsidBandwidthLimitDown || 0 };\n  if (acao === 'shaping_ssid') return { trafficShapingEnabled: !!o.trafficShapingEnabled, defaultRulesEnabled: !!o.defaultRulesEnabled, rules: o.rules || [] };\n  if (acao === 'firewall_l3_mx' || acao === 'firewall_vpn_org' || acao === 'firewall_inbound_mx') return semDefault(o.rules);\n  if (acao === 'firewall_l3_ssid') return { rules: semDefault(o.rules).filter(r => r.destCidr !== 'Local LAN').map(r => { const x = Object.assign({}, r); delete x.ipVer; return x; }), allowLanAccess: o.allowLanAccess !== false };\n  if (['firewall_l7_mx', 'firewall_l7_ssid', 'port_forwarding', 'nat_1to1'].includes(acao)) return o.rules || [];\n  return o;\n};\nlet prm = {};\ntry { prm = p.parametros ? JSON.parse(p.parametros) : {}; } catch (e) {}\nconst legado = LEG.includes(p.acao);\nconst atual = extrair(p.acao, sel, p.valor);\nlet antes = {};\ntry { antes = JSON.parse(p.config_antes || '{}'); } catch (e) {}\nlet jaAplicado, drift = [], campo = '';\nif (legado) {\n  campo = p.acao === 'wan_principal' ? 'defaultUplink' : (p.acao === 'load_balance' ? 'loadBalancingEnabled' : 'activeActiveAutoVpnEnabled');\n  const alvo = p.acao === 'wan_principal' ? p.valor : p.valor === 'ativar';\n  jaAplicado = atual[campo] === alvo;\n  drift = Object.keys(atual).filter(k => antes[k] !== undefined && antes[k] !== atual[k]).map(k => k + ': ' + antes[k] + ' → ' + atual[k]);\n} else {\n  jaAplicado = canon(atual) === prm.esperado;\n  if (canon(atual) !== p.config_antes) drift = ['a seção alterada não está mais igual à registrada no pedido'];\n}\nlet destinos;\nif (p.acao === 'wan_principal') destinos = [p.valor];\nelse if (p.acao === 'banda_wan') destinos = [p.valor];\nelse if (p.acao === 'preferencia_uplink' && prm.destino) destinos = [prm.destino];\nelse if (p.acao === 'shaping_ssid') destinos = [];\nelse if (legado && p.valor === 'ativar') destinos = ['wan1', 'wan2'];\nelse if (legado) destinos = [String(atual.defaultUplink || 'wan1')];\nelse destinos = [];\n\nconst dev = sts.find(d => d && d.networkId === p.network_id) || sts[0] || {};\nconst statusWan = w => { const u = (dev.uplinks || []).find(x => String(x.interface).toLowerCase() === w); return u ? u.status : 'não encontrada'; };\nconst net = vpn.find(n => n && n.networkId === p.network_id) || vpn[0] || {};\nconst peer = (net.merakiVpnPeers || []).find(x => /google|gcp/i.test(String(x.networkName || '')));\nconst tunel = w => {\n  if (!peer) return null;\n  const l = (peer.lossPercentageSummaries || []).find(x => String(x.senderUplink).toLowerCase() === w);\n  const t = (peer.latencySummaries || []).find(x => String(x.senderUplink).toLowerCase() === w);\n  return l ? { perda: Number(l.avgLossPercentage) || 0, pico: Number(l.maxLossPercentage) || 0, lat: t ? Number(t.avgLatencyMs) || 0 : null } : null;\n};\nconst wans = Array.from(new Set(['wan1', 'wan2'].concat(destinos)));\nconst medidas = wans.map(w => ({ w, status: statusWan(w), t: tunel(w) })).filter(m => m.status !== 'não encontrada' || m.t);\nconst linhas = medidas.map(m => m.w.toUpperCase() + (destinos.includes(m.w) ? ' (destino)' : '') + ': ' + m.status + ' · vMX Google: ' + (m.t ? 'perda ' + r1(m.t.perda) + '% (pico ' + r1(m.t.pico) + '%)' + (m.t.lat !== null ? ' · ' + r1(m.t.lat) + ' ms' : '') : 'sem túnel/estatística'));\n\nconst problemas = [];\nif (!sel || Object.keys(sel).length === 0 || sel.errors) problemas.push('não foi possível ler a configuração atual no Meraki');\nif ((p.caminho === 'checar' || !legado) && drift.length && !jaAplicado) problemas.push('a configuração mudou desde o pedido (' + drift.join(', ') + ')' + (legado ? '' : '; peça ao agente um novo pedido com a configuração atual'));\nif (jaAplicado) problemas.push('a configuração já está como pedido' + (campo ? ' (' + campo + ' = ' + atual[campo] + ')' : ''));\ndestinos.forEach(w => {\n  const st = statusWan(w);\n  if (!['active', 'ready'].includes(String(st))) problemas.push(w.toUpperCase() + ' está ' + st);\n  const t = tunel(w);\n  if (!peer) problemas.push('sem túnel até o vMX Google');\n  else if (!t) problemas.push(w.toUpperCase() + ' sem túnel/estatística até o vMX Google nos últimos 30 min');\n  else if (t.perda >= PERDA_MAX) problemas.push(w.toUpperCase() + ' com perda média de ' + r1(t.perda) + '% até o vMX Google (limite ' + PERDA_MAX + '%)');\n});\nlet semNecessidade = jaAplicado;\nif (!semNecessidade && p.acao === 'wan_principal' && p.caminho === 'revalidar') {\n  const cur = String(atual.defaultUplink || '');\n  const tc = tunel(cur), ta = tunel(p.valor);\n  if (tc && tc.perda < 0.5 && tc.pico < 15 && (!ta || ta.perda >= tc.perda)) { semNecessidade = true; problemas.push('a WAN atual (' + cur.toUpperCase() + ') está limpa até o vMX Google e a de destino não está melhor agora'); }\n}\nconst ok = problemas.length === 0;\nconst resumoTxt = DateTime.now().setZone(TZ).toFormat('dd/MM HH:mm') + ' · ' + linhas.join(' | ') + (ok ? ' · OK' : ' · Problemas: ' + problemas.join('; '));\nconst lista = '<ul>' + linhas.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>';\n\n// ---------- Explicação em linguagem simples (para qualquer pessoa entender o pedido) ----------\nfunction explicar(r) {\n  let prm = {}; try { prm = typeof r.parametros === 'string' ? JSON.parse(r.parametros || '{}') : (r.parametros || {}); } catch (e) {}\n  let antes = {}; try { antes = typeof r.config_antes === 'string' ? JSON.parse(r.config_antes || '{}') : (r.config_antes || {}); } catch (e) {}\n  const W = (x) => String(x || '').toUpperCase().replace(/^WAN/, 'WAN ');\n  const ligar = ['ativar', 'adicionar'].includes(String(r.valor));\n  const L = ligar ? 'Ligar' : 'Desligar';\n  const mapa = {\n    destino_monitoramento: { titulo: 'Configurar os destinos de monitoramento da internet', efeito: 'O Meraki passa a medir perda e latência de cada WAN usando esses endereços.', impacto: 'Sem impacto para os usuários.' },\n    firmware_agendar: { titulo: 'Agendar atualização de firmware', efeito: 'O equipamento é atualizado no horário agendado.', impacto: 'Durante a atualização o equipamento reinicia: alguns minutos sem rede na unidade. Prefira fora do expediente.' },\n    renomear_equipamento: { titulo: 'Renomear equipamento', efeito: 'Só muda o nome exibido no Dashboard.', impacto: 'Sem impacto para os usuários.' },\n    wan_principal: { titulo: 'Trocar a internet principal: ' + (antes.defaultUplink ? W(antes.defaultUplink) : 'WAN atual') + ' → ' + W(r.valor), efeito: 'Todo o tráfego da unidade passa a sair pela ' + W(r.valor) + '. A ' + (antes.defaultUplink ? W(antes.defaultUplink) : 'outra WAN') + ' fica como reserva.', impacto: 'Conexões em andamento (chamadas, VPN, downloads) podem cair por alguns segundos e reconectam sozinhas.' },\n    load_balance: { titulo: L + ' o balanceamento entre as duas internets', efeito: ligar ? 'O tráfego passa a ser dividido entre a WAN 1 e a WAN 2, conforme a banda de cada uma.' : 'Todo o tráfego volta a sair só pela internet principal; a outra fica de reserva.', impacto: 'Sem queda esperada; as conexões novas seguem a nova regra.' },\n    ativo_ativo: { titulo: L + ' a VPN nas duas internets (AutoVPN ativo-ativo)', efeito: ligar ? 'A VPN com os hubs (Google, <UNIDADE> e <UNIDADE>) fica conectada pelas duas internets ao mesmo tempo, e a troca na falha fica quase instantânea.' : 'A VPN passa a usar só a internet principal.', impacto: 'Os túneis são renegociados; pode haver uma oscilação de poucos segundos.' },\n    failover_imediato: { titulo: L + ' a troca imediata de internet quando ela cair', efeito: ligar ? 'Se a internet principal cair, as conexões migram na hora para a outra, sem esperar.' : 'A migração na queda volta ao comportamento padrão, mais lento.', impacto: 'Nenhum impacto no momento da mudança.' },\n    sdwan_desempenho: { titulo: ligar ? 'Ligar a troca automática de internet por qualidade' : 'Remover a troca automática de internet por qualidade', efeito: ligar ? 'O equipamento passa a trocar de internet sozinho quando a principal ficar ruim (perda, atraso ou oscilação), e não só quando cair.' : 'O equipamento volta a trocar de internet só quando ela cair.', impacto: 'Nenhum impacto imediato; a troca só acontece quando a qualidade cair.' },\n    banda_wan: { titulo: 'Ajustar a velocidade configurada da ' + W(r.valor), efeito: 'O equipamento passa a usar a nova velocidade para dividir e priorizar o tráfego.', impacto: 'Sem queda; muda como o tráfego é distribuído e priorizado.' },\n    regra_shaping_mx: { titulo: (ligar ? 'Adicionar' : 'Remover') + ' regra de prioridade ou limite de tráfego', efeito: 'Muda a prioridade ou o limite de banda de um tipo de tráfego (ex.: vídeo, atualizações, voz).', impacto: 'As aplicações da regra podem ficar mais rápidas ou mais lentas.' },\n    preferencia_uplink: { titulo: (ligar ? 'Adicionar' : 'Remover') + ' regra para enviar um tráfego específico por uma das internets', efeito: 'Um tipo de tráfego passa (ou deixa de) sair por uma internet específica.', impacto: 'Só o tráfego da regra é afetado.' },\n    limite_global_cliente: { titulo: 'Definir limite de banda por usuário', efeito: 'Cada dispositivo passa a ter um teto de velocidade.', impacto: 'Quem usa muita banda pode perceber lentidão.' },\n    shaping_ssid: { titulo: 'Ajustar limites ou prioridades do Wi-Fi', efeito: 'Muda a velocidade ou a prioridade do tráfego em uma rede Wi-Fi.', impacto: 'Os usuários desse Wi-Fi podem perceber mudança de velocidade.' },\n  };\n  const fw = { firewall_l3_mx: 'regra de firewall de saída', firewall_l7_mx: 'bloqueio de aplicação ou categoria (firewall L7)', firewall_inbound_mx: 'regra de firewall de entrada', port_forwarding: 'redirecionamento de porta (acesso de fora para dentro)', nat_1to1: 'NAT 1:1', firewall_l3_ssid: 'regra de firewall do Wi-Fi', firewall_l7_ssid: 'bloqueio de aplicação no Wi-Fi', firewall_vpn_org: 'regra de firewall da VPN (vale para TODAS as unidades)' };\n  const verbo = { adicionar: 'Adicionar', alterar: 'Alterar', remover: 'Remover', acesso_lan: 'Alterar o acesso à rede local' };\n  let x = mapa[r.acao];\n  if (!x && fw[r.acao]) x = { titulo: (verbo[r.valor] || r.valor) + ' ' + fw[r.acao], efeito: 'Muda o que é permitido ou bloqueado na rede.', impacto: (r.valor === 'remover' || /deny/i.test(JSON.stringify(prm.entrada || {}))) ? 'Atenção: se estiver errada, pode bloquear acessos legítimos.' : 'Atenção: pode liberar um acesso que hoje é bloqueado.' };\n  if (!x) x = { titulo: r.acao + ' = ' + r.valor, efeito: '', impacto: '' };\n  return Object.assign({}, x, { detalhe: prm.resumo || r.parametros_resumo || '' });\n}\n\nconst exq = explicar(p);\nconst cab = '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase\">Unidade: ' + esc(p.unidade) + '</div><h2 style=\"margin:4px 0 8px;color:#00223F\">' + esc(exq.titulo) + '</h2>' + (p.motivo ? '<p><b>Por que:</b> ' + esc(p.motivo) + '</p>' : '') + '<p><b>O que vai acontecer:</b> ' + esc(exq.efeito) + '</p><p><b>Qualidade das internets agora (últimos 30 min):</b></p>' + lista + '<p style=\"font-size:12px;color:#6b7280\">Detalhe técnico: ' + esc(p.acao) + ' = ' + esc(p.valor) + ' · configuração lida agora: ' + esc(JSON.stringify(atual)).slice(0, 400) + '</p>';\n\nlet resultado, html = '', status_final = '', novo = null;\nlet corpo = null;\nlet url_aplicar = 'https://api.meraki.com/api/v1/networks/' + p.network_id + '/appliance/trafficShaping/uplinkSelection';\nif (p.acao === 'load_balance') corpo = { loadBalancingEnabled: p.valor === 'ativar' };\nelse if (p.acao === 'ativo_ativo') corpo = { activeActiveAutoVpnEnabled: p.valor === 'ativar' };\nelse if (p.acao === 'wan_principal') corpo = { defaultUplink: p.valor };\nelse { corpo = prm.corpo; url_aplicar = prm.url_aplicar; }\n\nif (p.caminho === 'checar') {\n  if (ok) resultado = 'aplicar';\n  else { resultado = 'bloquear'; status_final = 'bloqueada_revalidacao'; html = pagina('🛑 Bloqueada na revalidação: nada foi aplicado', cab + '<p><b>Motivo:</b> ' + esc(problemas.join('; ')) + '.</p><p>Se ainda quiser a mudança, peça ao agente uma nova análise.</p>'); }\n} else {\n  if (ok) {\n    resultado = 'nova';\n    const id = 'MUD-' + DateTime.now().setZone(TZ).toFormat('yyyyMMddHHmmss') + '-' + $execution.id + 'R';\n    novo = { solicitacao_id: id, expira_em: DateTime.now().plus({ minutes: 15 }).toISO() };\n    html = pagina('🔁 Revalidado: a mudança ainda faz sentido', cab\n      + '<p><b>No pedido original (' + esc(p.solicitacao_id) + '):</b><br>' + esc(p.motivo) + '</p>'\n      + '<p>Nova solicitação <b>' + esc(id) + '</b>, válida por 15 min. Ao confirmar, a checagem roda mais uma vez antes de aplicar.</p>'\n      + '<form method=\"POST\" action=\"' + ACT + '\"><input type=\"hidden\" name=\"id\" value=\"' + esc(id) + '\"><input type=\"hidden\" name=\"t\" value=\"' + __T + '\"><input type=\"hidden\" name=\"decisao\" value=\"aprovado\"><input type=\"hidden\" name=\"op\" value=\"decidir\"><button type=\"submit\" style=\"padding:10px 20px;font-size:15px;background:#188038;color:#fff;border:0;border-radius:6px;cursor:pointer\">Confirmar e aplicar</button></form>'\n      + '<form method=\"POST\" action=\"' + ACT + '\" style=\"margin-top:8px\"><input type=\"hidden\" name=\"id\" value=\"' + esc(id) + '\"><input type=\"hidden\" name=\"t\" value=\"' + __T + '\"><input type=\"hidden\" name=\"decisao\" value=\"rejeitado\"><input type=\"hidden\" name=\"op\" value=\"decidir\"><button type=\"submit\" style=\"padding:8px 16px;background:#b3261e;color:#fff;border:0;border-radius:6px;cursor:pointer\">Rejeitar</button></form>');\n  } else {\n    resultado = 'encerrar';\n    status_final = semNecessidade ? 'expirada_sem_necessidade' : 'expirada';\n    html = pagina(semNecessidade ? '✅ Revalidado: a mudança não é mais necessária' : '🛑 Revalidado: mudança não é segura agora', cab + '<p>' + esc(problemas.join('; ')) + '.</p><p>Pedido ' + esc(p.solicitacao_id) + ' encerrado como <b>' + status_final + '</b>. Nada foi alterado.</p>');\n  }\n}\nreturn [{ json: Object.assign({}, p, { resultado, status_final, html, corpo, revalidacao: resumoTxt, config_agora: legado ? JSON.stringify(atual) : canon(atual), url_aplicar, novo }) }];"
+      }
+    },
+    {
+      "id": "590b8863-c90d-42b5-b41a-dd8b416e428f",
+      "name": "Resultado da revalidação",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1168,
+        736
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.resultado }}",
+                    "rightValue": "aplicar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Aplicar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.resultado }}",
+                    "rightValue": "bloquear",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Bloquear"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.resultado }}",
+                    "rightValue": "nova",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Nova solicitação"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.resultado }}",
+                    "rightValue": "encerrar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Encerrar"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ac7e537c-8ec8-4a61-9286-763b716f860c",
+      "name": "Aplica mudança no Meraki",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        272,
+        576
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.url_aplicar }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.corpo) }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "4ddb590e-a302-4b8a-9b32-0474545e4a5f",
+      "name": "Monta resultado da aplicação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1616,
+        576
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p = $('Avalia revalidação').first().json;\nconst r = $input.first().json || {};\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst pagina = (t, c) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.5\"><img src=\"<URL>\" alt=\"<EMPRESA>\" style=\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px\"><h3>' + t + '</h3>' + c + '</body></html>';\nconst erro = r.error ? JSON.stringify(r.error).slice(0, 500) : null;\nconst depois = ['load_balance', 'ativo_ativo', 'wan_principal'].includes(p.acao) ? { defaultUplink: r.defaultUplink, loadBalancingEnabled: r.loadBalancingEnabled, activeActiveAutoVpnEnabled: r.activeActiveAutoVpnEnabled } : r;\nconst status = erro ? 'erro_aplicacao' : 'aplicado';\nconst resultado = erro ? 'ERRO: ' + erro : JSON.stringify(depois).slice(0, 4000);\n\n// ---------- Explicação em linguagem simples (para qualquer pessoa entender o pedido) ----------\nfunction explicar(r) {\n  let prm = {}; try { prm = typeof r.parametros === 'string' ? JSON.parse(r.parametros || '{}') : (r.parametros || {}); } catch (e) {}\n  let antes = {}; try { antes = typeof r.config_antes === 'string' ? JSON.parse(r.config_antes || '{}') : (r.config_antes || {}); } catch (e) {}\n  const W = (x) => String(x || '').toUpperCase().replace(/^WAN/, 'WAN ');\n  const ligar = ['ativar', 'adicionar'].includes(String(r.valor));\n  const L = ligar ? 'Ligar' : 'Desligar';\n  const mapa = {\n    destino_monitoramento: { titulo: 'Configurar os destinos de monitoramento da internet', efeito: 'O Meraki passa a medir perda e latência de cada WAN usando esses endereços.', impacto: 'Sem impacto para os usuários.' },\n    firmware_agendar: { titulo: 'Agendar atualização de firmware', efeito: 'O equipamento é atualizado no horário agendado.', impacto: 'Durante a atualização o equipamento reinicia: alguns minutos sem rede na unidade. Prefira fora do expediente.' },\n    renomear_equipamento: { titulo: 'Renomear equipamento', efeito: 'Só muda o nome exibido no Dashboard.', impacto: 'Sem impacto para os usuários.' },\n    wan_principal: { titulo: 'Trocar a internet principal: ' + (antes.defaultUplink ? W(antes.defaultUplink) : 'WAN atual') + ' → ' + W(r.valor), efeito: 'Todo o tráfego da unidade passa a sair pela ' + W(r.valor) + '. A ' + (antes.defaultUplink ? W(antes.defaultUplink) : 'outra WAN') + ' fica como reserva.', impacto: 'Conexões em andamento (chamadas, VPN, downloads) podem cair por alguns segundos e reconectam sozinhas.' },\n    load_balance: { titulo: L + ' o balanceamento entre as duas internets', efeito: ligar ? 'O tráfego passa a ser dividido entre a WAN 1 e a WAN 2, conforme a banda de cada uma.' : 'Todo o tráfego volta a sair só pela internet principal; a outra fica de reserva.', impacto: 'Sem queda esperada; as conexões novas seguem a nova regra.' },\n    ativo_ativo: { titulo: L + ' a VPN nas duas internets (AutoVPN ativo-ativo)', efeito: ligar ? 'A VPN com os hubs (Google, <UNIDADE> e <UNIDADE>) fica conectada pelas duas internets ao mesmo tempo, e a troca na falha fica quase instantânea.' : 'A VPN passa a usar só a internet principal.', impacto: 'Os túneis são renegociados; pode haver uma oscilação de poucos segundos.' },\n    failover_imediato: { titulo: L + ' a troca imediata de internet quando ela cair', efeito: ligar ? 'Se a internet principal cair, as conexões migram na hora para a outra, sem esperar.' : 'A migração na queda volta ao comportamento padrão, mais lento.', impacto: 'Nenhum impacto no momento da mudança.' },\n    sdwan_desempenho: { titulo: ligar ? 'Ligar a troca automática de internet por qualidade' : 'Remover a troca automática de internet por qualidade', efeito: ligar ? 'O equipamento passa a trocar de internet sozinho quando a principal ficar ruim (perda, atraso ou oscilação), e não só quando cair.' : 'O equipamento volta a trocar de internet só quando ela cair.', impacto: 'Nenhum impacto imediato; a troca só acontece quando a qualidade cair.' },\n    banda_wan: { titulo: 'Ajustar a velocidade configurada da ' + W(r.valor), efeito: 'O equipamento passa a usar a nova velocidade para dividir e priorizar o tráfego.', impacto: 'Sem queda; muda como o tráfego é distribuído e priorizado.' },\n    regra_shaping_mx: { titulo: (ligar ? 'Adicionar' : 'Remover') + ' regra de prioridade ou limite de tráfego', efeito: 'Muda a prioridade ou o limite de banda de um tipo de tráfego (ex.: vídeo, atualizações, voz).', impacto: 'As aplicações da regra podem ficar mais rápidas ou mais lentas.' },\n    preferencia_uplink: { titulo: (ligar ? 'Adicionar' : 'Remover') + ' regra para enviar um tráfego específico por uma das internets', efeito: 'Um tipo de tráfego passa (ou deixa de) sair por uma internet específica.', impacto: 'Só o tráfego da regra é afetado.' },\n    limite_global_cliente: { titulo: 'Definir limite de banda por usuário', efeito: 'Cada dispositivo passa a ter um teto de velocidade.', impacto: 'Quem usa muita banda pode perceber lentidão.' },\n    shaping_ssid: { titulo: 'Ajustar limites ou prioridades do Wi-Fi', efeito: 'Muda a velocidade ou a prioridade do tráfego em uma rede Wi-Fi.', impacto: 'Os usuários desse Wi-Fi podem perceber mudança de velocidade.' },\n  };\n  const fw = { firewall_l3_mx: 'regra de firewall de saída', firewall_l7_mx: 'bloqueio de aplicação ou categoria (firewall L7)', firewall_inbound_mx: 'regra de firewall de entrada', port_forwarding: 'redirecionamento de porta (acesso de fora para dentro)', nat_1to1: 'NAT 1:1', firewall_l3_ssid: 'regra de firewall do Wi-Fi', firewall_l7_ssid: 'bloqueio de aplicação no Wi-Fi', firewall_vpn_org: 'regra de firewall da VPN (vale para TODAS as unidades)' };\n  const verbo = { adicionar: 'Adicionar', alterar: 'Alterar', remover: 'Remover', acesso_lan: 'Alterar o acesso à rede local' };\n  let x = mapa[r.acao];\n  if (!x && fw[r.acao]) x = { titulo: (verbo[r.valor] || r.valor) + ' ' + fw[r.acao], efeito: 'Muda o que é permitido ou bloqueado na rede.', impacto: (r.valor === 'remover' || /deny/i.test(JSON.stringify(prm.entrada || {}))) ? 'Atenção: se estiver errada, pode bloquear acessos legítimos.' : 'Atenção: pode liberar um acesso que hoje é bloqueado.' };\n  if (!x) x = { titulo: r.acao + ' = ' + r.valor, efeito: '', impacto: '' };\n  return Object.assign({}, x, { detalhe: prm.resumo || r.parametros_resumo || '' });\n}\n\nconst exr = explicar(p);\nconst html = erro\n    ? pagina('Aprovada, mas o Meraki recusou a mudança', '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase\">Unidade: ' + esc(p.unidade) + '</div><h2 style=\"margin:4px 0 8px;color:#b3261e\">' + esc(exr.titulo) + '</h2><p><b>Nada foi alterado.</b> O Meraki não aceitou a mudança. Motivo informado pela API:</p><p style=\"font-size:13px;background:#fdf2f2;padding:10px 12px\">' + esc(erro) + '</p><p>Peça ao agente para revisar o pedido.</p>')\n    : pagina('Mudança aplicada com sucesso', '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase\">Unidade: ' + esc(p.unidade) + '</div><h2 style=\"margin:4px 0 8px;color:#188038\">✔ ' + esc(exr.titulo) + '</h2>' + (p.motivo ? '<p><b>Por que:</b> ' + esc(p.motivo) + '</p>' : '') + '<p><b>O que mudou:</b> ' + esc(exr.efeito) + '<br><b>O que observar:</b> ' + esc(exr.impacto) + '</p><p><b>Qualidade das internets na hora da aplicação:</b> ' + esc(p.revalidacao) + '</p>' + (p.como_desfazer ? '<p><b>Como desfazer:</b> ' + esc(p.como_desfazer) + '</p>' : '') + '<p style=\"font-size:12px;color:#6b7280\">Detalhe técnico: ' + esc(p.acao) + ' = ' + esc(p.valor) + ' · antes: ' + esc(String(p.config_agora || '')).slice(0, 300) + ' · depois: ' + esc(resultado).slice(0, 300) + '</p>');\nreturn [{ json: { solicitacao_id: p.solicitacao_id, status, resultado, revalidacao: p.revalidacao, html, titulo: exr.titulo, efeito: exr.efeito, impacto: exr.impacto, unidade: p.unidade, motivo: p.motivo || '', como_desfazer: p.como_desfazer || '', erro: erro || '' } }];"
+      }
+    },
+    {
+      "id": "0190a237-e324-4c92-bf5c-98a34f9f8dc6",
+      "name": "Registra resultado da aplicação",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        496,
+        576
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "={{ $json.status }}",
+            "resultado": "={{ $json.resultado }}",
+            "revalidacao": "={{ $json.revalidacao }}"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revalidacao",
+              "displayName": "revalidacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ccad9b83-2a08-418d-b83d-f7975c3fc49d",
+      "name": "Responde resultado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        576
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Monta resultado da aplicação\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "e5f313f7-a07b-4bc2-8030-b062275fc811",
+      "name": "Registra bloqueio",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1392,
+        768
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "bloqueada_revalidacao",
+            "revalidacao": "={{ $json.revalidacao }}"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revalidacao",
+              "displayName": "revalidacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a6c1aece-ef50-4905-ae95-d65b180eea0d",
+      "name": "Responde bloqueio",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1616,
+        768
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia revalidação\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "6bfbdb8a-0f84-4375-9e08-b4b5f8af6e8e",
+      "name": "Encerra pendentes da mesma ação",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1392,
+        960
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "unidade",
+              "condition": "eq",
+              "keyValue": "={{ $json.unidade }}"
+            },
+            {
+              "keyName": "acao",
+              "condition": "eq",
+              "keyValue": "={{ $json.acao }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "substituida",
+            "decidido_em": "={{ $now.toISO() }}",
+            "resultado": "=Substituída por {{ $json.novo.solicitacao_id }}"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "0e33176b-3e23-4854-8229-1273006c3a03",
+      "name": "Marca original como revalidada",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1616,
+        960
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Avalia revalidação\").first().json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "expirada",
+            "resultado": "=Revalidada como {{ $(\"Avalia revalidação\").first().json.novo.solicitacao_id }}",
+            "revalidacao": "={{ $(\"Avalia revalidação\").first().json.revalidacao }}"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revalidacao",
+              "displayName": "revalidacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "fd4ffe9c-a298-443e-8492-5c2e77e5b4b5",
+      "name": "Cria solicitação revalidada",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1840,
+        960
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "solicitacao_id": "={{ $(\"Avalia revalidação\").first().json.novo.solicitacao_id }}",
+            "unidade": "={{ $(\"Avalia revalidação\").first().json.unidade }}",
+            "network_id": "={{ $(\"Avalia revalidação\").first().json.network_id }}",
+            "acao": "={{ $(\"Avalia revalidação\").first().json.acao }}",
+            "valor": "={{ $(\"Avalia revalidação\").first().json.valor }}",
+            "config_antes": "={{ $(\"Avalia revalidação\").first().json.config_agora }}",
+            "configuracao_atual": "={{ $(\"Avalia revalidação\").first().json.configuracao_atual }}",
+            "configuracao_proposta": "={{ $(\"Avalia revalidação\").first().json.configuracao_proposta }}",
+            "motivo": "={{ $(\"Avalia revalidação\").first().json.motivo }}",
+            "risco": "={{ $(\"Avalia revalidação\").first().json.risco }}",
+            "como_desfazer": "={{ $(\"Avalia revalidação\").first().json.como_desfazer }}",
+            "janela_sugerida": "Revalidada sob demanda",
+            "status": "pendente",
+            "expira_em": "={{ $(\"Avalia revalidação\").first().json.novo.expira_em }}",
+            "solicitacao_origem": "={{ $(\"Avalia revalidação\").first().json.solicitacao_id }}",
+            "parametros": "={{ $(\"Avalia revalidação\").first().json.parametros || \"\" }}",
+            "revalidacao": "={{ $(\"Avalia revalidação\").first().json.revalidacao }}"
+          },
+          "schema": [
+            {
+              "id": "solicitacao_id",
+              "displayName": "solicitacao_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "network_id",
+              "displayName": "network_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acao",
+              "displayName": "acao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "valor",
+              "displayName": "valor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "config_antes",
+              "displayName": "config_antes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "configuracao_atual",
+              "displayName": "configuracao_atual",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "configuracao_proposta",
+              "displayName": "configuracao_proposta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "risco",
+              "displayName": "risco",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "como_desfazer",
+              "displayName": "como_desfazer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "janela_sugerida",
+              "displayName": "janela_sugerida",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "solicitacao_origem",
+              "displayName": "solicitacao_origem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revalidacao",
+              "displayName": "revalidacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expira_em",
+              "displayName": "expira_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "049122e3-8011-4ce4-98b7-10aff50be3cd",
+      "name": "Mostra números novos e Confirmar",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2064,
+        960
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia revalidação\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "id": "parametros",
+                "displayName": "parametros",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "246f7f75-0cc4-48fe-93a6-adceb80b1a94",
+      "name": "Encerra pedido expirado",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1392,
+        1152
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "={{ $json.status_final }}",
+            "revalidacao": "={{ $json.revalidacao }}"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revalidacao",
+              "displayName": "revalidacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6dcd314f-80e1-48ff-8d11-981ea5f0ddad",
+      "name": "Responde encerramento",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1616,
+        1152
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia revalidação\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "7b5b7582-4af4-4ce2-a285-abbc2d5f87ac",
+      "name": "Registra rejeição",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        352
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "rejeitado"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5f3b149d-f62b-447e-a5a3-daec621172d1",
+      "name": "Responde rejeição",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        496,
+        768
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia pedido\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "9799dd85-536a-426b-85af-0a151ba3a939",
+      "name": "Marca como expirada",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        1152
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "decidido_em": "={{ $now.toISO() }}",
+            "status": "expirada"
+          },
+          "schema": [
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "bd3e6c05-4cbc-4cf4-ac05-71af6ead65ec",
+      "name": "Mostra opções de refazer teste",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        496,
+        1344
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia pedido\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "1a112072-df08-48a6-9986-310f1b7aee47",
+      "name": "Dispara relatório completo",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        1344
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "Meraki | Relatório diário de links por network"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "fcce77ea-dd8b-4871-81d9-79a9e32d85e7",
+      "name": "Responde relatório disparado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        496,
+        1536
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia pedido\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "c54d8a2f-29e9-446b-b0ac-0ed568804625",
+      "name": "Responde não encontrada",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        272,
+        960
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $(\"Avalia pedido\").first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "4b009b1d-4234-43b8-8cf7-04bf24e0c9b4",
+      "name": "Monta e-mail de resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1836,
+        796
+      ],
+      "parameters": {
+        "jsCode": "// E-mail de retorno: avisa o aprovador do resultado da mudança (aplicada ou recusada pelo Meraki)\nconst p = $input.first().json;\nconst REMETENTE = '<EMAIL>';\nconst NOME = 'Automação Infra';\nconst APROVADOR = '<EMAIL>, <EMAIL>';\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\n/g, '<br>');\nconst ok = !p.erro;\nconst html = '<div style=\"font-family:Arial,sans-serif;max-width:680px;color:#1f2937;line-height:1.45\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\"\n  + '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px\">Retorno da mudança · Rede Meraki</div>'\n  + '<h2 style=\"margin:4px 0 6px;color:' + (ok ? '#188038' : '#b3261e') + ';font-size:22px\">' + (ok ? '✔ Concluído: ' : '✖ Não aplicado: ') + esc(p.titulo) + '</h2>'\n  + '<div style=\"font-size:15px;margin-bottom:12px\">Unidade: <b>' + esc(p.unidade) + '</b></div>'\n  + (p.motivo ? '<div style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:12px 14px;margin:12px 0;font-size:14px\"><b>Por que:</b> ' + esc(p.motivo) + '</div>' : '')\n  + (ok\n      ? '<p><b>O que mudou:</b> ' + esc(p.efeito) + '</p><p><b>O que observar:</b> ' + esc(p.impacto) + '</p><p><b>Qualidade das internets na hora da aplicação:</b> ' + esc(p.revalidacao) + '</p>' + (p.como_desfazer ? '<p><b>Como desfazer:</b> ' + esc(p.como_desfazer) + '</p>' : '')\n      : '<p><b>Nada foi alterado.</b> O Meraki recusou a mudança:</p><p style=\"font-size:13px;background:#fdf2f2;padding:10px 12px\">' + esc(p.erro) + '</p><p>Peça ao agente para revisar o pedido.</p>')\n  + '<hr style=\"border:0;border-top:1px solid #e5e7eb;margin:16px 0\"><p style=\"font-size:11px;color:#9ca3af\">Pedido ' + esc(p.solicitacao_id) + ' · status ' + esc(p.status) + '</p></div>';\nconst b64 = t => Buffer.from(t, 'utf8').toString('base64');\nconst assunto = (ok ? '[Concluído] ' : '[Não aplicado] ') + p.titulo + ' · ' + p.unidade + ' (' + p.solicitacao_id + ')';\n// Logo embutido no e-mail (inline, Content-ID): aparece mesmo quando o cliente bloqueia imagens externas\nconst LOGO_URL = '<URL>';\nconst LOGO_B64 = '<BASE64_BLOB>';\nconst BND = 'empresa_' + Date.now().toString(36);\nconst linhas76 = s => s.match(/.{1,76}/g).join('\\r\\n');\nconst mime = [\n  'From: =?UTF-8?B?' + b64(NOME) + '?= <' + REMETENTE + '>',\n  'To: ' + APROVADOR,\n  'Reply-To: ' + REMETENTE,\n  'Subject: =?UTF-8?B?' + b64(assunto) + '?=',\n  'MIME-Version: 1.0',\n  'Content-Type: multipart/related; boundary=\"' + BND + '\"',\n  '',\n  '--' + BND,\n  'Content-Type: text/html; charset=UTF-8',\n  'Content-Transfer-Encoding: base64',\n  '',\n  linhas76(b64(html.split(LOGO_URL).join('cid:logo-<EMPRESA>'))),\n  '--' + BND,\n  'Content-Type: image/png; name=\"<EMPRESA>.png\"',\n  'Content-Transfer-Encoding: base64',\n  'Content-ID: <logo-<EMPRESA>>',\n  'Content-Disposition: inline; filename=\"<EMPRESA>.png\"',\n  '',\n  linhas76(LOGO_B64),\n  '--' + BND + '--',\n  ''\n].join('\\r\\n');\nconst raw = Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\nreturn [{ json: { raw } }];"
+      }
+    },
+    {
+      "id": "a4c8447b-726e-439a-8a15-98b3668e28c1",
+      "name": "Envia e-mail de resultado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2056,
+        796
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<URL>",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw }) }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "09d43f3a-67e8-423d-a044-bc37772eaeb9",
+      "name": "Avisa o 1º aprovador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        944,
+        128
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "<N8N_BASE_URL>",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fluxo: $('Monta e-mail de aprovação').first().json.fluxo, solicitacao_id: $('Monta e-mail de aprovação').first().json.solicitacao_id, assunto: $('Monta e-mail de aprovação').first().json.assunto, link_master: $('Monta e-mail de aprovação').first().json.link_master, html_aprovacao: $('Monta e-mail de aprovação').first().json.html_aprovacao, assinatura_novo: $('Monta e-mail de aprovação').first().json.assinatura_novo }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Recebe solicitação do agente": {
+      "main": [
+        [
+          {
+            "node": "Lista redes da organização",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista redes da organização": {
+      "main": [
+        [
+          {
+            "node": "Valida pedido e acha network",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valida pedido e acha network": {
+      "main": [
+        [
+          {
+            "node": "Lê configuração atual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê configuração atual": {
+      "main": [
+        [
+          {
+            "node": "Planeja mudança",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planeja mudança": {
+      "main": [
+        [
+          {
+            "node": "Monta solicitação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta solicitação": {
+      "main": [
+        [
+          {
+            "node": "Substitui pedidos pendentes iguais",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Substitui pedidos pendentes iguais": {
+      "main": [
+        [
+          {
+            "node": "Registra solicitação pendente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra solicitação pendente": {
+      "main": [
+        [
+          {
+            "node": "Monta e-mail de aprovação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta e-mail de aprovação": {
+      "main": [
+        [
+          {
+            "node": "Envia e-mail ao aprovador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envia e-mail ao aprovador": {
+      "main": [
+        [
+          {
+            "node": "Avisa o 1º aprovador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recebe decisão do aprovador": {
+      "main": [
+        [
+          {
+            "node": "Busca solicitação (link)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca solicitação (link)": {
+      "main": [
+        [
+          {
+            "node": "Monta página de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta página de decisão": {
+      "main": [
+        [
+          {
+            "node": "Mostra página de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recebe confirmação": {
+      "main": [
+        [
+          {
+            "node": "Busca solicitação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca solicitação": {
+      "main": [
+        [
+          {
+            "node": "Avalia pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avalia pedido": {
+      "main": [
+        [
+          {
+            "node": "Roteia pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteia pedido": {
+      "main": [
+        [
+          {
+            "node": "Lê config agora",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registra rejeição",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marca como expirada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dispara relatório completo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responde não encontrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê config agora": {
+      "main": [
+        [
+          {
+            "node": "Lê status das WANs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê status das WANs": {
+      "main": [
+        [
+          {
+            "node": "Lê túneis últimos 30 min",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê túneis últimos 30 min": {
+      "main": [
+        [
+          {
+            "node": "Avalia revalidação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avalia revalidação": {
+      "main": [
+        [
+          {
+            "node": "Resultado da revalidação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado da revalidação": {
+      "main": [
+        [
+          {
+            "node": "Aplica mudança no Meraki",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registra bloqueio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Encerra pendentes da mesma ação",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Encerra pedido expirado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aplica mudança no Meraki": {
+      "main": [
+        [
+          {
+            "node": "Monta resultado da aplicação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta resultado da aplicação": {
+      "main": [
+        [
+          {
+            "node": "Registra resultado da aplicação",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Monta e-mail de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra resultado da aplicação": {
+      "main": [
+        [
+          {
+            "node": "Responde resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra bloqueio": {
+      "main": [
+        [
+          {
+            "node": "Responde bloqueio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Encerra pendentes da mesma ação": {
+      "main": [
+        [
+          {
+            "node": "Marca original como revalidada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marca original como revalidada": {
+      "main": [
+        [
+          {
+            "node": "Cria solicitação revalidada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cria solicitação revalidada": {
+      "main": [
+        [
+          {
+            "node": "Mostra números novos e Confirmar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Encerra pedido expirado": {
+      "main": [
+        [
+          {
+            "node": "Responde encerramento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra rejeição": {
+      "main": [
+        [
+          {
+            "node": "Responde rejeição",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marca como expirada": {
+      "main": [
+        [
+          {
+            "node": "Mostra opções de refazer teste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispara relatório completo": {
+      "main": [
+        [
+          {
+            "node": "Responde relatório disparado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta e-mail de resultado": {
+      "main": [
+        [
+          {
+            "node": "Envia e-mail de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisa o 1º aprovador": {
+      "main": [
+        [
+          {
+            "node": "Resposta ao agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

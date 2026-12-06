@@ -1,0 +1,1748 @@
+{
+  "name": "Meraki Pulse | Restaurar configuração",
+  "nodes": [
+    {
+      "id": "caf676aa-73a1-4f01-bcaf-f60c37cf0af4",
+      "name": "Recebe pedido",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "acao",
+              "type": "string"
+            },
+            {
+              "name": "unidade",
+              "type": "string"
+            },
+            {
+              "name": "backup_id",
+              "type": "string"
+            },
+            {
+              "name": "secoes",
+              "type": "string"
+            },
+            {
+              "name": "remover_extras",
+              "type": "string"
+            },
+            {
+              "name": "motivo",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e98ee193-ec3b-4618-ac38-9e4c8c075248",
+      "name": "Parâmetros",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const e = $('Recebe pedido').first().json || {};\nconst acao = String(e.acao || 'simular').toLowerCase().trim() === 'solicitar' ? 'solicitar' : 'simular';\nreturn [{ json: { acao, unidade: String(e.unidade || '').trim(), backup_id: String(e.backup_id || '').trim(), secoes: String(e.secoes || '').trim(), remover_extras: /^(sim|true|1|s)$/i.test(String(e.remover_extras || '')), motivo: String(e.motivo || '').trim() } }];"
+      }
+    },
+    {
+      "id": "acac4174-ba8a-4925-a9b2-8b523ec21c01",
+      "name": "Redes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "c89b1d0b-27ec-44b0-9fab-4356d0ab6cc0",
+      "name": "Backups",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_backups"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "6b3778f5-7cd3-4b30-80d1-9d951c968900",
+      "name": "Resolve",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Acha a network e o backup a usar (o informado ou o mais recente da unidade)\nconst p = $('Parâmetros').first().json;\nconst redes = $('Redes').all().map(i => i.json).filter(r => r.id);\nconst cab = $('Backups').all().map(i => i.json).filter(x => x.backup_id && x.status !== 'erro');\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst falha = (m) => [{ json: { ok: false, mensagem: m } }];\nconst u = norm(p.unidade);\nlet rede = null;\nif (/^organiza/.test(u)) rede = { id: 'ORG', name: 'Organização' };\nelse {\n  const exato = redes.filter(r => norm(r.name) === u), parc = redes.filter(r => norm(r.name).includes(u));\n  const al = exato.length ? exato : parc;\n  if (!u || !al.length) return falha('Unidade \"' + p.unidade + '\" não encontrada.');\n  if (al.length > 1) return falha('Mais de uma network combina com \"' + p.unidade + '\": ' + al.map(r => r.name).join(', ') + '.');\n  rede = al[0];\n}\nconst daRede = cab.filter(x => x.network_id === rede.id).sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)));\nif (!daRede.length) return falha('Não existe backup de ' + rede.name + '. Faça um backup antes (backup_configuracao, acao = backup).');\nconst b = p.backup_id ? daRede.find(x => x.backup_id === p.backup_id) : daRede[0];\nif (!b) return falha('O backup ' + p.backup_id + ' não é de ' + rede.name + '. Backups desta unidade: ' + daRede.slice(0, 10).map(x => x.backup_id).join(', '));\nreturn [{ json: { ok: true, network_id: rede.id, unidade: rede.name, backup_id: b.backup_id, backup_quando: b.criado_em } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "54865c82-9973-450b-9fb6-63c9e4f0b59f",
+      "name": "Encontrou backup?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1c4527a-9b6f-4a42-a87c-bdbfda5a1167",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "e43c3178-2b21-4cca-9cd8-167e06273c0f",
+      "name": "Seções do backup",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        -100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_backup_secoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "backup_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.backup_id }}"
+            },
+            {
+              "keyName": "network_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.network_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "c2dc268e-4420-4bd2-af6a-9a385ffb25d7",
+      "name": "Monta leituras atuais",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Catálogo de configurações Meraki (backup e restauração) ----------\nconst ORG = '<ORG_ID>';\nconst API = 'https://api.meraki.com/api/v1';\n// t: obj (um objeto, restaura com PUT) | lista (itens casados pela chave). so_leitura: guardado, não restaurado.\nconst CAT = [\n  { s: 'network_info', p: '', prod: '*', t: 'obj', nome: 'Dados da network (nome, fuso, tags)', pick: ['name', 'timeZone', 'tags', 'notes'] },\n  { s: 'network_group_policies', p: '/groupPolicies', prod: '*', t: 'lista', nome: 'Group policies', chave: 'name', id: 'groupPolicyId', ro: ['groupPolicyId'] },\n  { s: 'network_syslog', p: '/syslogServers', prod: '*', t: 'obj', nome: 'Servidores syslog' },\n  { s: 'network_snmp', p: '/snmp', prod: '*', t: 'obj', nome: 'SNMP' },\n  { s: 'network_alerts', p: '/alerts/settings', prod: '*', t: 'obj', nome: 'Alertas' },\n  { s: 'network_traffic_analysis', p: '/trafficAnalysis', prod: '*', t: 'obj', nome: 'Análise de tráfego' },\n  { s: 'network_netflow', p: '/netflow', prod: '*', t: 'obj', nome: 'NetFlow' },\n  { s: 'network_firmware', p: '/firmwareUpgrades', prod: '*', t: 'obj', nome: 'Firmware (janela e versões)', so_leitura: true },\n  { s: 'network_devices', p: '/devices', prod: '*', t: 'lista', nome: 'Equipamentos (nome, tags, endereço)', chave: 'serial', id: 'serial', abs: (id) => '/devices/' + id, pick: ['name', 'tags', 'address', 'notes', 'lat', 'lng'], semCriar: true, semRemover: true },\n  { s: 'appliance_vlans_settings', p: '/appliance/vlans/settings', prod: 'appliance', t: 'obj', nome: 'VLANs ligadas/desligadas' },\n  { s: 'appliance_vlans', p: '/appliance/vlans', prod: 'appliance', t: 'lista', nome: 'VLANs e DHCP', chave: 'id', id: 'id', ro: ['id', 'networkId', 'interfaceId', 'mask', 'cidr'] },\n  { s: 'appliance_ports', p: '/appliance/ports', prod: 'appliance', t: 'lista', nome: 'Portas LAN do MX', chave: 'number', id: 'number', ro: ['number'], semCriar: true, semRemover: true },\n  { s: 'appliance_static_routes', p: '/appliance/staticRoutes', prod: 'appliance', t: 'lista', nome: 'Rotas estáticas', chave: 'subnet', id: 'id', ro: ['id', 'networkId', 'ipVersion'] },\n  { s: 'appliance_firewall_l3', p: '/appliance/firewall/l3FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L3 (saída)', semDefault: true },\n  { s: 'appliance_firewall_l7', p: '/appliance/firewall/l7FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L7' },\n  { s: 'appliance_firewall_inbound', p: '/appliance/firewall/inboundFirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall de entrada', semDefault: true },\n  { s: 'appliance_port_forwarding', p: '/appliance/firewall/portForwardingRules', prod: 'appliance', t: 'obj', nome: 'Port forwarding' },\n  { s: 'appliance_nat_1_1', p: '/appliance/firewall/oneToOneNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:1' },\n  { s: 'appliance_nat_1_n', p: '/appliance/firewall/oneToManyNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:N' },\n  { s: 'appliance_content_filtering', p: '/appliance/contentFiltering', prod: 'appliance', t: 'obj', nome: 'Filtro de conteúdo', cf: true },\n  { s: 'appliance_intrusion', p: '/appliance/security/intrusion', prod: 'appliance', t: 'obj', nome: 'IDS/IPS' },\n  { s: 'appliance_malware', p: '/appliance/security/malware', prod: 'appliance', t: 'obj', nome: 'AMP (malware)' },\n  { s: 'appliance_shaping_global', p: '/appliance/trafficShaping', prod: 'appliance', t: 'obj', nome: 'Limite global por cliente' },\n  { s: 'appliance_shaping_rules', p: '/appliance/trafficShaping/rules', prod: 'appliance', t: 'obj', nome: 'Regras de traffic shaping' },\n  { s: 'appliance_uplink_bandwidth', p: '/appliance/trafficShaping/uplinkBandwidth', prod: 'appliance', t: 'obj', nome: 'Banda das WANs' },\n  { s: 'appliance_performance_classes', p: '/appliance/trafficShaping/customPerformanceClasses', prod: 'appliance', t: 'lista', nome: 'Classes de desempenho SD-WAN', chave: 'name', id: 'customPerformanceClassId', ro: ['customPerformanceClassId'] },\n  { s: 'appliance_uplink_selection', p: '/appliance/trafficShaping/uplinkSelection', prod: 'appliance', t: 'obj', nome: 'SD-WAN (WAN principal, failover, balanceamento)' },\n  { s: 'appliance_vpn_site_to_site', p: '/appliance/vpn/siteToSiteVpn', prod: 'appliance', t: 'obj', nome: 'AutoVPN (hubs e redes)' },\n  { s: 'appliance_vpn_bgp', p: '/appliance/vpn/bgp', prod: 'appliance', t: 'obj', nome: 'BGP da VPN' },\n  { s: 'appliance_settings', p: '/appliance/settings', prod: 'appliance', t: 'obj', nome: 'Ajustes gerais do MX', ro: ['dynamicDns.url'] },\n  { s: 'appliance_warm_spare', p: '/appliance/warmSpare', prod: 'appliance', t: 'obj', nome: 'Warm spare (HA)', so_leitura: true },\n  { s: 'wireless_settings', p: '/wireless/settings', prod: 'wireless', t: 'obj', nome: 'Ajustes gerais do Wi-Fi', ro: ['regulatoryDomain'] },\n  { s: 'wireless_rf_profiles', p: '/wireless/rfProfiles', prod: 'wireless', t: 'lista', nome: 'Perfis de RF', chave: 'name', id: 'id', ro: ['id', 'networkId', 'isIndoorDefault', 'isOutdoorDefault'] },\n  { s: 'wireless_ssids', p: '/wireless/ssids', prod: 'wireless', t: 'lista', nome: 'Redes Wi-Fi (SSIDs)', chave: 'number', id: 'number', ro: ['number', 'ssidAdminAccessible', 'adminSplashUrl', 'splashUrl', 'localAuth'], semCriar: true, semRemover: true }\n];\nconst CAT_SSID = [\n  { suf: 'l3', p: (n) => '/wireless/ssids/' + n + '/firewall/l3FirewallRules', t: 'obj', nome: 'Firewall L3 do SSID', ssidL3: true },\n  { suf: 'l7', p: (n) => '/wireless/ssids/' + n + '/firewall/l7FirewallRules', t: 'obj', nome: 'Firewall L7 do SSID' },\n  { suf: 'shaping', p: (n) => '/wireless/ssids/' + n + '/trafficShaping/rules', t: 'obj', nome: 'Traffic shaping do SSID' }\n];\nconst CAT_ORG = [\n  { s: 'org_vpn_firewall', abs: '/organizations/' + ORG + '/appliance/vpn/vpnFirewallRules', t: 'obj', nome: 'Firewall do AutoVPN (organização)', semDefault: true },\n  { s: 'org_third_party_vpn', abs: '/organizations/' + ORG + '/appliance/vpn/thirdPartyVPNPeers', t: 'obj', nome: 'VPNs com terceiros (organização)' },\n  { s: 'org_policy_objects', abs: '/organizations/' + ORG + '/policyObjects', t: 'lista', nome: 'Policy objects (organização)', so_leitura: true },\n  { s: 'org_policy_object_groups', abs: '/organizations/' + ORG + '/policyObjects/groups', t: 'lista', nome: 'Grupos de policy objects (organização)', so_leitura: true }\n];\nconst specDe = (secao) => {\n  const m = String(secao).match(/^wireless_ssid_(\\d+)_(l3|l7|shaping)$/);\n  if (m) { const c = CAT_SSID.find(x => x.suf === m[2]); return Object.assign({}, c, { s: secao, ssid: Number(m[1]), nome: c.nome + ' ' + m[1] }); }\n  return CAT.find(x => x.s === secao) || CAT_ORG.find(x => x.s === secao) || null;\n};\n// ---------- utilidades ----------\nconst estavel = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((a, kk) => { a[kk] = x[kk]; return a; }, {}) : x);\nconst hashTxt = (str) => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, <ID>); h2 = Math.imul(h2 ^ ch, <ID>); } h1 = Math.imul(h1 ^ (h1 >>> 16), <ID>) ^ Math.imul(h2 ^ (h2 >>> 13), <ID>); h2 = Math.imul(h2 ^ (h2 >>> 16), <ID>) ^ Math.imul(h1 ^ (h1 >>> 13), <ID>); return (<ID> * (<ID> & h2) + (h1 >>> 0)).toString(16); };\nconst SEGREDO = /psk|secret|password|passphrase|communityString|sharedSecret|privateKey/i;\nconst mascarar = (v) => { if (Array.isArray(v)) return v.map(mascarar); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) ? '••••' : mascarar(v[k]); return o; } return v; };\nconst temSegredo = (v) => { if (Array.isArray(v)) return v.some(temSegredo); if (v && typeof v === 'object') return Object.keys(v).some(k => (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) || temSegredo(v[k])); return false; };\nconst tirar = (o, campos) => { const c = JSON.parse(JSON.stringify(o)); (campos || []).forEach(f => { const ps = f.split('.'); let x = c; for (let i = 0; i < ps.length - 1; i++) { x = x && x[ps[i]]; } if (x) delete x[ps[ps.length - 1]]; }); return c; };\nconst pegar = (o, campos) => { const c = {}; (campos || []).forEach(f => { if (o && o[f] !== undefined) c[f] = o[f]; }); return c; };\nconst semRegraPadrao = (rules) => (rules || []).filter(r => !/^Default rule$/i.test(String(r.comment || '')) && !(r.policy === 'allow' && r.srcCidr === 'Any' && r.destCidr === 'Any' && r.protocol === 'Any' && /default/i.test(String(r.comment || ''))));\n// Corpo \"restaurável\" de uma seção do tipo objeto (também usado para comparar)\nconst corpoObj = (sp, o) => {\n  o = o || {};\n  if (sp.pick) return pegar(o, sp.pick);\n  if (sp.ssidL3) { const lan = (o.rules || []).find(r => r.destCidr === 'Local LAN'); return { rules: semRegraPadrao(o.rules).filter(r => r.destCidr !== 'Local LAN').map(r => { const x = Object.assign({}, r); delete x.ipVer; return x; }), allowLanAccess: lan ? lan.policy === 'allow' : true }; }\n  if (sp.semDefault) { const out = tirar(o, sp.ro); out.rules = semRegraPadrao(o.rules); const d = (o.rules || []).find(r => /^Default rule$/i.test(String(r.comment || ''))); if (d && d.syslogEnabled !== undefined) out.syslogDefaultRule = !!d.syslogEnabled; return out; }\n  if (sp.cf) { const out = tirar(o, sp.ro); out.blockedUrlCategories = (o.blockedUrlCategories || []).map(c => (c && c.id) ? c.id : c); return out; }\n  return tirar(o, sp.ro);\n};\nconst corpoItem = (sp, it) => sp.pick ? pegar(it, sp.pick) : tirar(it, sp.ro);\nconst chaveDe = (sp, it) => String(it && it[sp.chave] !== undefined ? it[sp.chave] : '');\n// Forma normalizada (para comparar backup x atual)\nconst normal = (sp, dado) => {\n  if (sp.t === 'obj') return estavel(corpoObj(sp, dado));\n  const arr = Array.isArray(dado) ? dado : [];\n  return estavel(arr.map(it => [chaveDe(sp, it), corpoItem(sp, it)]).sort((a, b) => a[0] < b[0] ? -1 : 1));\n};\n\n\n// Lê a configuração ATUAL das mesmas seções do backup (só as restauráveis e as pedidas)\nconst p = $('Parâmetros').first().json;\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst filtros = p.secoes ? p.secoes.split(/[,;]+/).map(norm).filter(Boolean) : [];\nconst secs = $('Seções do backup').all().map(i => i.json).filter(x => x.secao);\nconst out = [];\nfor (const s of secs) {\n  const sp = specDe(s.secao); if (!sp || sp.so_leitura) continue;\n  if (filtros.length && !filtros.some(f => norm(s.secao).includes(f) || norm(sp.nome).includes(f))) continue;\n  out.push({ json: { url: API + s.caminho, secao: s.secao, caminho: s.caminho } });\n}\nif (!out.length) out.push({ json: { url: API + '/organizations/' + ORG, secao: '__nada__' } });\nreturn out;"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "8964fffb-c607-4364-834f-103852cfb885",
+      "name": "Lê configuração atual",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1100
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "7c8f9f7b-b76e-4e75-911d-c177a7ac5387",
+      "name": "Planeja",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Catálogo de configurações Meraki (backup e restauração) ----------\nconst ORG = '<ORG_ID>';\nconst API = 'https://api.meraki.com/api/v1';\n// t: obj (um objeto, restaura com PUT) | lista (itens casados pela chave). so_leitura: guardado, não restaurado.\nconst CAT = [\n  { s: 'network_info', p: '', prod: '*', t: 'obj', nome: 'Dados da network (nome, fuso, tags)', pick: ['name', 'timeZone', 'tags', 'notes'] },\n  { s: 'network_group_policies', p: '/groupPolicies', prod: '*', t: 'lista', nome: 'Group policies', chave: 'name', id: 'groupPolicyId', ro: ['groupPolicyId'] },\n  { s: 'network_syslog', p: '/syslogServers', prod: '*', t: 'obj', nome: 'Servidores syslog' },\n  { s: 'network_snmp', p: '/snmp', prod: '*', t: 'obj', nome: 'SNMP' },\n  { s: 'network_alerts', p: '/alerts/settings', prod: '*', t: 'obj', nome: 'Alertas' },\n  { s: 'network_traffic_analysis', p: '/trafficAnalysis', prod: '*', t: 'obj', nome: 'Análise de tráfego' },\n  { s: 'network_netflow', p: '/netflow', prod: '*', t: 'obj', nome: 'NetFlow' },\n  { s: 'network_firmware', p: '/firmwareUpgrades', prod: '*', t: 'obj', nome: 'Firmware (janela e versões)', so_leitura: true },\n  { s: 'network_devices', p: '/devices', prod: '*', t: 'lista', nome: 'Equipamentos (nome, tags, endereço)', chave: 'serial', id: 'serial', abs: (id) => '/devices/' + id, pick: ['name', 'tags', 'address', 'notes', 'lat', 'lng'], semCriar: true, semRemover: true },\n  { s: 'appliance_vlans_settings', p: '/appliance/vlans/settings', prod: 'appliance', t: 'obj', nome: 'VLANs ligadas/desligadas' },\n  { s: 'appliance_vlans', p: '/appliance/vlans', prod: 'appliance', t: 'lista', nome: 'VLANs e DHCP', chave: 'id', id: 'id', ro: ['id', 'networkId', 'interfaceId', 'mask', 'cidr'] },\n  { s: 'appliance_ports', p: '/appliance/ports', prod: 'appliance', t: 'lista', nome: 'Portas LAN do MX', chave: 'number', id: 'number', ro: ['number'], semCriar: true, semRemover: true },\n  { s: 'appliance_static_routes', p: '/appliance/staticRoutes', prod: 'appliance', t: 'lista', nome: 'Rotas estáticas', chave: 'subnet', id: 'id', ro: ['id', 'networkId', 'ipVersion'] },\n  { s: 'appliance_firewall_l3', p: '/appliance/firewall/l3FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L3 (saída)', semDefault: true },\n  { s: 'appliance_firewall_l7', p: '/appliance/firewall/l7FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L7' },\n  { s: 'appliance_firewall_inbound', p: '/appliance/firewall/inboundFirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall de entrada', semDefault: true },\n  { s: 'appliance_port_forwarding', p: '/appliance/firewall/portForwardingRules', prod: 'appliance', t: 'obj', nome: 'Port forwarding' },\n  { s: 'appliance_nat_1_1', p: '/appliance/firewall/oneToOneNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:1' },\n  { s: 'appliance_nat_1_n', p: '/appliance/firewall/oneToManyNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:N' },\n  { s: 'appliance_content_filtering', p: '/appliance/contentFiltering', prod: 'appliance', t: 'obj', nome: 'Filtro de conteúdo', cf: true },\n  { s: 'appliance_intrusion', p: '/appliance/security/intrusion', prod: 'appliance', t: 'obj', nome: 'IDS/IPS' },\n  { s: 'appliance_malware', p: '/appliance/security/malware', prod: 'appliance', t: 'obj', nome: 'AMP (malware)' },\n  { s: 'appliance_shaping_global', p: '/appliance/trafficShaping', prod: 'appliance', t: 'obj', nome: 'Limite global por cliente' },\n  { s: 'appliance_shaping_rules', p: '/appliance/trafficShaping/rules', prod: 'appliance', t: 'obj', nome: 'Regras de traffic shaping' },\n  { s: 'appliance_uplink_bandwidth', p: '/appliance/trafficShaping/uplinkBandwidth', prod: 'appliance', t: 'obj', nome: 'Banda das WANs' },\n  { s: 'appliance_performance_classes', p: '/appliance/trafficShaping/customPerformanceClasses', prod: 'appliance', t: 'lista', nome: 'Classes de desempenho SD-WAN', chave: 'name', id: 'customPerformanceClassId', ro: ['customPerformanceClassId'] },\n  { s: 'appliance_uplink_selection', p: '/appliance/trafficShaping/uplinkSelection', prod: 'appliance', t: 'obj', nome: 'SD-WAN (WAN principal, failover, balanceamento)' },\n  { s: 'appliance_vpn_site_to_site', p: '/appliance/vpn/siteToSiteVpn', prod: 'appliance', t: 'obj', nome: 'AutoVPN (hubs e redes)' },\n  { s: 'appliance_vpn_bgp', p: '/appliance/vpn/bgp', prod: 'appliance', t: 'obj', nome: 'BGP da VPN' },\n  { s: 'appliance_settings', p: '/appliance/settings', prod: 'appliance', t: 'obj', nome: 'Ajustes gerais do MX', ro: ['dynamicDns.url'] },\n  { s: 'appliance_warm_spare', p: '/appliance/warmSpare', prod: 'appliance', t: 'obj', nome: 'Warm spare (HA)', so_leitura: true },\n  { s: 'wireless_settings', p: '/wireless/settings', prod: 'wireless', t: 'obj', nome: 'Ajustes gerais do Wi-Fi', ro: ['regulatoryDomain'] },\n  { s: 'wireless_rf_profiles', p: '/wireless/rfProfiles', prod: 'wireless', t: 'lista', nome: 'Perfis de RF', chave: 'name', id: 'id', ro: ['id', 'networkId', 'isIndoorDefault', 'isOutdoorDefault'] },\n  { s: 'wireless_ssids', p: '/wireless/ssids', prod: 'wireless', t: 'lista', nome: 'Redes Wi-Fi (SSIDs)', chave: 'number', id: 'number', ro: ['number', 'ssidAdminAccessible', 'adminSplashUrl', 'splashUrl', 'localAuth'], semCriar: true, semRemover: true }\n];\nconst CAT_SSID = [\n  { suf: 'l3', p: (n) => '/wireless/ssids/' + n + '/firewall/l3FirewallRules', t: 'obj', nome: 'Firewall L3 do SSID', ssidL3: true },\n  { suf: 'l7', p: (n) => '/wireless/ssids/' + n + '/firewall/l7FirewallRules', t: 'obj', nome: 'Firewall L7 do SSID' },\n  { suf: 'shaping', p: (n) => '/wireless/ssids/' + n + '/trafficShaping/rules', t: 'obj', nome: 'Traffic shaping do SSID' }\n];\nconst CAT_ORG = [\n  { s: 'org_vpn_firewall', abs: '/organizations/' + ORG + '/appliance/vpn/vpnFirewallRules', t: 'obj', nome: 'Firewall do AutoVPN (organização)', semDefault: true },\n  { s: 'org_third_party_vpn', abs: '/organizations/' + ORG + '/appliance/vpn/thirdPartyVPNPeers', t: 'obj', nome: 'VPNs com terceiros (organização)' },\n  { s: 'org_policy_objects', abs: '/organizations/' + ORG + '/policyObjects', t: 'lista', nome: 'Policy objects (organização)', so_leitura: true },\n  { s: 'org_policy_object_groups', abs: '/organizations/' + ORG + '/policyObjects/groups', t: 'lista', nome: 'Grupos de policy objects (organização)', so_leitura: true }\n];\nconst specDe = (secao) => {\n  const m = String(secao).match(/^wireless_ssid_(\\d+)_(l3|l7|shaping)$/);\n  if (m) { const c = CAT_SSID.find(x => x.suf === m[2]); return Object.assign({}, c, { s: secao, ssid: Number(m[1]), nome: c.nome + ' ' + m[1] }); }\n  return CAT.find(x => x.s === secao) || CAT_ORG.find(x => x.s === secao) || null;\n};\n// ---------- utilidades ----------\nconst estavel = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((a, kk) => { a[kk] = x[kk]; return a; }, {}) : x);\nconst hashTxt = (str) => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, <ID>); h2 = Math.imul(h2 ^ ch, <ID>); } h1 = Math.imul(h1 ^ (h1 >>> 16), <ID>) ^ Math.imul(h2 ^ (h2 >>> 13), <ID>); h2 = Math.imul(h2 ^ (h2 >>> 16), <ID>) ^ Math.imul(h1 ^ (h1 >>> 13), <ID>); return (<ID> * (<ID> & h2) + (h1 >>> 0)).toString(16); };\nconst SEGREDO = /psk|secret|password|passphrase|communityString|sharedSecret|privateKey/i;\nconst mascarar = (v) => { if (Array.isArray(v)) return v.map(mascarar); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) ? '••••' : mascarar(v[k]); return o; } return v; };\nconst temSegredo = (v) => { if (Array.isArray(v)) return v.some(temSegredo); if (v && typeof v === 'object') return Object.keys(v).some(k => (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) || temSegredo(v[k])); return false; };\nconst tirar = (o, campos) => { const c = JSON.parse(JSON.stringify(o)); (campos || []).forEach(f => { const ps = f.split('.'); let x = c; for (let i = 0; i < ps.length - 1; i++) { x = x && x[ps[i]]; } if (x) delete x[ps[ps.length - 1]]; }); return c; };\nconst pegar = (o, campos) => { const c = {}; (campos || []).forEach(f => { if (o && o[f] !== undefined) c[f] = o[f]; }); return c; };\nconst semRegraPadrao = (rules) => (rules || []).filter(r => !/^Default rule$/i.test(String(r.comment || '')) && !(r.policy === 'allow' && r.srcCidr === 'Any' && r.destCidr === 'Any' && r.protocol === 'Any' && /default/i.test(String(r.comment || ''))));\n// Corpo \"restaurável\" de uma seção do tipo objeto (também usado para comparar)\nconst corpoObj = (sp, o) => {\n  o = o || {};\n  if (sp.pick) return pegar(o, sp.pick);\n  if (sp.ssidL3) { const lan = (o.rules || []).find(r => r.destCidr === 'Local LAN'); return { rules: semRegraPadrao(o.rules).filter(r => r.destCidr !== 'Local LAN').map(r => { const x = Object.assign({}, r); delete x.ipVer; return x; }), allowLanAccess: lan ? lan.policy === 'allow' : true }; }\n  if (sp.semDefault) { const out = tirar(o, sp.ro); out.rules = semRegraPadrao(o.rules); const d = (o.rules || []).find(r => /^Default rule$/i.test(String(r.comment || ''))); if (d && d.syslogEnabled !== undefined) out.syslogDefaultRule = !!d.syslogEnabled; return out; }\n  if (sp.cf) { const out = tirar(o, sp.ro); out.blockedUrlCategories = (o.blockedUrlCategories || []).map(c => (c && c.id) ? c.id : c); return out; }\n  return tirar(o, sp.ro);\n};\nconst corpoItem = (sp, it) => sp.pick ? pegar(it, sp.pick) : tirar(it, sp.ro);\nconst chaveDe = (sp, it) => String(it && it[sp.chave] !== undefined ? it[sp.chave] : '');\n// Forma normalizada (para comparar backup x atual)\nconst normal = (sp, dado) => {\n  if (sp.t === 'obj') return estavel(corpoObj(sp, dado));\n  const arr = Array.isArray(dado) ? dado : [];\n  return estavel(arr.map(it => [chaveDe(sp, it), corpoItem(sp, it)]).sort((a, b) => a[0] < b[0] ? -1 : 1));\n};\n\n\n// =====================================================================\n// Planeja a restauração: compara backup x atual e monta as chamadas (na ordem segura)\n// =====================================================================\nconst p = $('Parâmetros').first().json;\nconst alvo = $('Resolve').first().json;\nconst TZ = 'America/Sao_Paulo';\nconst secs = $('Seções do backup').all().map(i => i.json).filter(x => x.secao);\nconst Ls = $('Monta leituras atuais').all().map(i => i.json), Rs = $('Lê configuração atual').all().map(i => i.json);\nconst ORDEM = ['network_info', 'network_group_policies', 'appliance_vlans_settings', 'appliance_vlans', 'appliance_static_routes', 'appliance_ports', 'appliance_performance_classes', 'appliance_uplink_bandwidth', 'appliance_uplink_selection', 'appliance_shaping_global', 'appliance_shaping_rules', 'appliance_firewall_l3', 'appliance_firewall_l7', 'appliance_firewall_inbound', 'appliance_port_forwarding', 'appliance_nat_1_1', 'appliance_nat_1_n', 'appliance_content_filtering', 'appliance_intrusion', 'appliance_malware', 'appliance_settings', 'appliance_vpn_site_to_site', 'appliance_vpn_bgp', 'wireless_settings', 'wireless_rf_profiles', 'wireless_ssids', 'wireless_ssid', 'network_syslog', 'network_snmp', 'network_alerts', 'network_traffic_analysis', 'network_netflow', 'network_devices', 'org_vpn_firewall', 'org_third_party_vpn'];\nconst ordem = (s) => { const i = ORDEM.indexOf(s); return i >= 0 ? i : (s.startsWith('wireless_ssid_') ? ORDEM.indexOf('wireless_ssid') : 99); };\nconst rot = (sp, it) => { const n = it && (it.name || it.subnet || it.comment); return n ? String(n) + (sp.chave && it.name && sp.chave !== 'name' ? ' (' + it[sp.chave] + ')' : '') : String(it[sp.chave]); };\nconst ajusteItem = (secao, corpo) => {\n  if (secao === 'wireless_ssids') ['radiusServers', 'radiusAccountingServers'].forEach(k => { if (Array.isArray(corpo[k]) && !corpo[k].some(s => s.secret)) delete corpo[k]; });\n  return corpo;\n};\nconst descreveObj = (sp, b, a) => {\n  const cb = corpoObj(sp, b), ca = corpoObj(sp, a);\n  if (Array.isArray(cb.rules)) return 'regras: ' + (ca.rules || []).length + ' hoje → ' + cb.rules.length + ' no backup' + (estavel(cb.rules) === estavel(ca.rules || []) ? ' (só ajustes fora das regras)' : '');\n  const ks = [...new Set(Object.keys(cb).concat(Object.keys(ca)))].filter(k => estavel(cb[k]) !== estavel(ca[k]));\n  return 'campos diferentes: ' + (ks.join(', ') || 'detalhes internos');\n};\nconst ops = [], difs = [], hashes = {}, avisos = [], iguais = [];\nLs.forEach((l, i) => {\n  if (!l.secao || l.secao === '__nada__') return;\n  const sp = specDe(l.secao), sec = secs.find(s => s.secao === l.secao), r = Rs[i];\n  if (!sp || !sec) return;\n  if (!r || r.error || r.body === undefined) { avisos.push(sp.nome + ': não consegui ler a configuração atual (' + String((r && r.error && r.error.message) || 'sem resposta').slice(0, 100) + '). Fica de fora.'); return; }\n  let bk; try { bk = JSON.parse(sec.conteudo); } catch (e) { avisos.push(sp.nome + ': backup ilegível.'); return; }\n  const at = r.body;\n  hashes[l.secao] = hashTxt(normal(sp, at));\n  if (normal(sp, bk) === normal(sp, at)) { iguais.push(sp.nome); return; }\n  const url = API + l.caminho;\n  if (sp.t === 'obj') {\n    ops.push({ secao: l.secao, metodo: 'PUT', url, corpo: corpoObj(sp, bk), rotulo: sp.nome });\n    difs.push({ secao: l.secao, nome: sp.nome, mudanca: descreveObj(sp, bk, at) });\n    return;\n  }\n  const idx = (arr) => new Map((Array.isArray(arr) ? arr : []).map(it => [chaveDe(sp, it), it]));\n  const B = idx(bk), A = idx(at); const alt = [], cri = [], rem = [], ext = [], semc = [];\n  const dels = [], resto = [];\n  for (const [k, it] of B) {\n    const cur = A.get(k);\n    if (cur) {\n      if (estavel(corpoItem(sp, it)) !== estavel(corpoItem(sp, cur))) {\n        const id = cur[sp.id];\n        resto.push({ secao: l.secao, metodo: 'PUT', url: sp.abs ? API + sp.abs(id) : url + '/' + encodeURIComponent(id), corpo: ajusteItem(l.secao, corpoItem(sp, it)), rotulo: sp.nome + ': alterar ' + rot(sp, it) });\n        alt.push(rot(sp, it));\n      }\n    } else if (sp.semCriar) semc.push(rot(sp, it));\n    else {\n      if (l.secao === 'appliance_vlans') {\n        resto.push({ secao: l.secao, metodo: 'POST', url, corpo: { id: String(it.id), name: it.name, subnet: it.subnet, applianceIp: it.applianceIp }, rotulo: sp.nome + ': criar ' + rot(sp, it) });\n        resto.push({ secao: l.secao, metodo: 'PUT', url: url + '/' + it.id, corpo: corpoItem(sp, it), rotulo: sp.nome + ': completar ' + rot(sp, it) });\n      } else resto.push({ secao: l.secao, metodo: 'POST', url, corpo: ajusteItem(l.secao, corpoItem(sp, it)), rotulo: sp.nome + ': criar ' + rot(sp, it) });\n      cri.push(rot(sp, it));\n    }\n  }\n  for (const [k, cur] of A) if (!B.has(k)) {\n    if (p.remover_extras && !sp.semRemover) { dels.push({ secao: l.secao, metodo: 'DELETE', url: url + '/' + encodeURIComponent(cur[sp.id]), corpo: null, rotulo: sp.nome + ': remover ' + rot(sp, cur) }); rem.push(rot(sp, cur)); }\n    else ext.push(rot(sp, cur));\n  }\n  dels.concat(resto).forEach(o => ops.push(o));\n  const partes = [];\n  if (alt.length) partes.push('alterar ' + alt.join(', '));\n  if (cri.length) partes.push('criar ' + cri.join(', '));\n  if (rem.length) partes.push('remover ' + rem.join(', '));\n  if (ext.length) partes.push('existem hoje e não existiam no backup (mantidos): ' + ext.join(', '));\n  if (semc.length) partes.push('não existem mais na unidade (não dá para recriar por aqui): ' + semc.join(', '));\n  if (partes.length) difs.push({ secao: l.secao, nome: sp.nome, mudanca: partes.join('; ') });\n  if (!alt.length && !cri.length && !rem.length) iguais.push(sp.nome + ' (sem ação)');\n});\nops.sort((a, b) => ordem(a.secao) - ordem(b.secao));\nconst agora = $now.setZone(TZ);\nconst quando = DateTime.fromISO(alvo.backup_quando).setZone(TZ).toFormat('dd/MM/yyyy HH:mm');\nconst plano = { unidade: alvo.unidade, network_id: alvo.network_id, backup_id: alvo.backup_id, backup_quando: quando, remover_extras: p.remover_extras, difs, ops, avisos, iguais: iguais.length, leituras: Ls.filter(l => ops.some(o => o.secao === l.secao)).map(l => ({ secao: l.secao, url: l.url })) };\nreturn [{ json: { acao: p.acao, tem_mudanca: ops.length > 0, solicitacao_id: 'RST-' + agora.toFormat('yyyyMMddHHmmss'), status: 'pendente', unidade: alvo.unidade, network_id: alvo.network_id, backup_id: alvo.backup_id, secoes: [...new Set(ops.map(o => o.secao))].join(', '), plano_json: JSON.stringify(plano), hashes_json: JSON.stringify(hashes), motivo: p.motivo, solicitado_em: agora.toISO(), expira_em: agora.plus({ hours: 4 }).toISO(), plano } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "0157702c-7b27-4096-828e-047d4b78b517",
+      "name": "Solicitar aprovação?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "23b56a35-51c8-41a4-9609-ccf86553a64f",
+              "leftValue": "={{ $json.acao === 'solicitar' && $json.tem_mudanca }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "dfeab6ab-c7bf-45e7-af6b-ebee39b65f2d",
+      "name": "Registra pedido",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        -200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_restauracoes"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "solicitacao_id": "={{ $('Planeja').first().json.solicitacao_id }}",
+            "status": "={{ $('Planeja').first().json.status }}",
+            "unidade": "={{ $('Planeja').first().json.unidade }}",
+            "network_id": "={{ $('Planeja').first().json.network_id }}",
+            "backup_id": "={{ $('Planeja').first().json.backup_id }}",
+            "secoes": "={{ $('Planeja').first().json.secoes }}",
+            "plano_json": "={{ $('Planeja').first().json.plano_json }}",
+            "hashes_json": "={{ $('Planeja').first().json.hashes_json }}",
+            "motivo": "={{ $('Planeja').first().json.motivo }}",
+            "solicitado_em": "={{ $('Planeja').first().json.solicitado_em }}",
+            "expira_em": "={{ $('Planeja').first().json.expira_em }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "solicitacao_id",
+              "displayName": "solicitacao_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "network_id",
+              "displayName": "network_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "backup_id",
+              "displayName": "backup_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "secoes",
+              "displayName": "secoes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "plano_json",
+              "displayName": "plano_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hashes_json",
+              "displayName": "hashes_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "solicitado_em",
+              "displayName": "solicitado_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expira_em",
+              "displayName": "expira_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "17ef3c33-499d-4eac-9a86-1446cc92c925",
+      "name": "Monta e-mail de aprovação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Assinatura dos links de aprovação (HMAC-SHA256): cada aprovador tem um link próprio ----------\nconst SEGREDO_LINKS = '<ID>';\nconst assinar = (() => {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const utf8 = s => Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));\n  const sha = (bytes) => {\n    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n    const m = bytes.slice(); const len = m.length * 8; m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n    for (let i = 7; i >= 0; i--) m.push(Math.floor(len / 2 ** (8 * i)) & 0xff);\n    const r = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n    for (let o = 0; o < m.length; o += 64) {\n      for (let t = 0; t < 16; t++) W[t] = (m[o + 4 * t] << 24) | (m[o + 4 * t + 1] << 16) | (m[o + 4 * t + 2] << 8) | m[o + 4 * t + 3];\n      for (let t = 16; t < 64; t++) { const s0 = r(W[t - 15], 7) ^ r(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = r(W[t - 2], 17) ^ r(W[t - 2], 19) ^ (W[t - 2] >>> 10); W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0; }\n      let [a, b, c, d, e, f, g, h] = H;\n      for (let t = 0; t < 64; t++) { const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[t] + W[t]) | 0, S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0; }\n      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n    }\n    const out = []; H.forEach(x => { for (let i = 3; i >= 0; i--) out.push((x >>> (8 * i)) & 0xff); }); return out;\n  };\n  const hmac = (key, msg) => { let k = utf8(key); if (k.length > 64) k = sha(k); while (k.length < 64) k.push(0); const ip = k.map(b => b ^ 0x36), op = k.map(b => b ^ 0x5c); return sha(op.concat(sha(ip.concat(utf8(msg))))); };\n  return (id, papel) => hmac(SEGREDO_LINKS, String(id) + '|' + papel).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);\n})();\n// E-mail de aprovação da restauração\nconst r = $('Planeja').first().json;\nconst pl = r.plano;\nconst REMETENTE = '<EMAIL>';\nconst NOME = 'Automação Infra';\nconst APROVADOR = '<EMAIL>';\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/\\n/g, '<br>');\nconst tabDifs = (pl) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:8px 0\"><tr style=\"background:#00223F;color:#fff\"><th style=\"padding:7px;text-align:left\">O que volta ao backup</th><th style=\"padding:7px;text-align:left\">Diferença encontrada</th></tr>' + pl.difs.map(d => '<tr><td style=\"padding:7px;border-bottom:1px solid #e5e7eb;width:34%\"><b>' + esc(d.nome) + '</b></td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(d.mudanca) + '</td></tr>').join('') + '</table>';\nconst resumoPlano = (pl, motivo) => '<div style=\"font-size:15px;margin-bottom:10px\">Unidade: <b>' + esc(pl.unidade) + '</b> · Voltar para o backup de <b>' + esc(pl.backup_quando) + '</b> (' + esc(pl.backup_id) + ')</div>'\n  + (motivo ? '<div style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:12px 14px;margin:10px 0;font-size:14px\"><b>Por que:</b> ' + esc(motivo) + '</div>' : '')\n  + '<p><b>O que vai acontecer:</b> as configurações abaixo voltam a ficar como estavam no backup. ' + pl.iguais + ' seção(ões) já estão iguais e não serão tocadas. ' + (pl.remover_extras ? 'Itens criados depois do backup serão <b>removidos</b>.' : 'Itens criados depois do backup são <b>mantidos</b>.') + '</p>'\n  + tabDifs(pl)\n  + (pl.avisos.length ? '<p style=\"font-size:13px;color:#92400e\"><b>Atenção:</b> ' + esc(pl.avisos.join(' ')) + '</p>' : '')\n  + '<table style=\"border-collapse:collapse;width:100%;font-size:14px;margin:8px 0\"><tr><td style=\"padding:8px 12px;background:#f5f8fc;width:32%;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Segurança</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Antes de aplicar, é feito um backup da configuração atual. Se alguma dessas seções mudar até a confirmação, nada é aplicado.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Impacto</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Mudanças em VLANs, SD-WAN, VPN ou Wi-Fi podem derrubar conexões por alguns segundos. Prefira fora do horário de pico.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Como desfazer</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Restaurar o backup feito automaticamente antes da aplicação (o número vem no retorno).</td></tr></table>';\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:Arial,sans-serif;max-width:760px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst BASE = \"<N8N_BASE_URL>\";\n\nconst venc = DateTime.fromISO(String(r.expira_em)).setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm');\nconst link = BASE + '?id=' + encodeURIComponent(r.solicitacao_id) + '&t=' + assinar(r.solicitacao_id, 'master');\nconst html = '<div style=\"font-family:Arial,sans-serif;max-width:760px;color:#1f2937;line-height:1.45\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\"\n  + '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px\">Pedido de aprovação · Restaurar configuração Meraki</div>'\n  + '<h2 style=\"margin:4px 0 8px;color:#00223F;font-size:22px\">Restaurar ' + pl.difs.length + ' configuração(ões) de ' + esc(pl.unidade) + '</h2>'\n  + resumoPlano(pl, r.motivo)\n  + '<p style=\"font-size:13px\">O pedido vale até <b>' + venc + '</b>.</p>'\n  + '<p style=\"margin:18px 0\"><a href=\"' + link + '&decisao=aprovado\" style=\"background:#188038;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block\">Aprovar</a>&nbsp;&nbsp;&nbsp;<a href=\"' + link + '&decisao=rejeitado\" style=\"background:#b3261e;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block\">Rejeitar</a></p>'\n  + '<p style=\"font-size:12px;color:#6b7280\">Aprovar abre uma página de confirmação: nada é aplicado antes de você clicar em Confirmar.</p>'\n  + '<hr style=\"border:0;border-top:1px solid #e5e7eb\"><p style=\"font-size:11px;color:#9ca3af\">Pedido ' + esc(r.solicitacao_id) + ' · ' + pl.ops.length + ' chamada(s) à API</p></div>';\nconst b64 = t => Buffer.from(t, 'utf8').toString('base64');\nconst assunto = '[Aprovação] Restaurar configuração de ' + pl.unidade + ' (backup ' + pl.backup_quando + ') · ' + r.solicitacao_id;\n// Logo embutido no e-mail (inline, Content-ID): aparece mesmo quando o cliente bloqueia imagens externas\nconst LOGO_URL = '<URL>';\nconst LOGO_B64 = '<BASE64_BLOB>';\nconst BND = 'empresa_' + Date.now().toString(36);\nconst linhas76 = s => s.match(/.{1,76}/g).join('\\r\\n');\nconst mime = ['From: =?UTF-8?B?' + b64(NOME) + '?= <' + REMETENTE + '>', 'To: ' + APROVADOR, 'Reply-To: ' + REMETENTE, 'Subject: =?UTF-8?B?' + b64(assunto) + '?=', 'MIME-Version: 1.0', 'Content-Type: multipart/related; boundary=\"' + BND + '\"',\n  '',\n  '--' + BND,\n  'Content-Type: text/html; charset=UTF-8',\n  'Content-Transfer-Encoding: base64',\n  '',\n  linhas76(b64(html.split(LOGO_URL).join('cid:logo-<EMPRESA>'))),\n  '--' + BND,\n  'Content-Type: image/png; name=\"<EMPRESA>.png\"',\n  'Content-Transfer-Encoding: base64',\n  'Content-ID: <logo-<EMPRESA>>',\n  'Content-Disposition: inline; filename=\"<EMPRESA>.png\"',\n  '',\n  linhas76(LOGO_B64),\n  '--' + BND + '--',\n  ''].join('\\r\\n');\nreturn [{ json: { fluxo: 'restaurar', solicitacao_id: r.solicitacao_id, assunto, link_master: link, html_aprovacao: html, assinatura_novo: assinar(r.solicitacao_id, 'novo'), raw: Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '') } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "709232ab-a460-4283-93d7-a033a11d724c",
+      "name": "Envia e-mail ao aprovador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        -200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<URL>",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "f0f91b9f-25ed-4dc2-9a40-7759404f87c4",
+      "name": "Resposta ao agente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Resposta ao agente\nconst seguro = (n) => { try { return $(n).all().map(i => i.json); } catch (e) { return []; } };\nconst rv = seguro('Resolve')[0] || {};\nif (!rv.ok) return [{ json: { status: 'erro', mensagem: rv.mensagem || 'Não consegui resolver a unidade/backup.' } }];\nconst r = seguro('Planeja')[0];\nif (!r) return [{ json: { status: 'erro', mensagem: 'Falha ao planejar a restauração.' } }];\nconst pl = r.plano;\nconst base = { unidade: pl.unidade, backup_id: pl.backup_id, backup_de: pl.backup_quando, secoes_iguais: pl.iguais, diferencas: pl.difs, chamadas_api: pl.ops.length, avisos: pl.avisos };\nif (!r.tem_mudanca) return [{ json: Object.assign({ status: 'sem_diferenca', mensagem: 'A configuração atual já está igual ao backup nas seções verificadas. Nada a restaurar.' }, base) }];\nif (r.acao === 'simular') return [{ json: Object.assign({ status: 'simulacao', nada_foi_alterado: true, proximo_passo: 'Para aplicar, peça a restauração com acao = solicitar (gera e-mail de aprovação).' }, base) }];\nreturn [{ json: Object.assign({ status: 'pendente', solicitacao_id: r.solicitacao_id, mensagem: 'Pedido de restauração enviado para aprovação por e-mail (válido por 4h). Nada foi alterado ainda. Ao confirmar, é feito um backup da configuração atual antes de aplicar.' }, base) }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "e3167413-3d91-467f-a9a4-38cf2ecea253",
+      "name": "Recebe decisão",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "meraki-restaurar",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "0653a9b0-8c5c-415b-964b-fac4166c8991",
+      "name": "Busca pedido (link)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_restauracoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.query.id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "64507823-c353-4e16-a82c-6b849d9da018",
+      "name": "Monta página de decisão",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        400
+      ],
+      "parameters": {
+        "jsCode": "const __T = (() => { for (const n of ['Recebe confirmação', 'Recebe decisão', 'Recebe decisão do aprovador']) { try { const j = $(n).first().json; const v = (j.body && j.body.t) || (j.query && j.query.t); if (v) return String(v).replace(/[^a-f0-9]/gi, ''); } catch (e) {} } return ''; })();\n// ---------- Assinatura dos links de aprovação (HMAC-SHA256): cada aprovador tem um link próprio ----------\nconst SEGREDO_LINKS = '<ID>';\nconst assinar = (() => {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const utf8 = s => Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));\n  const sha = (bytes) => {\n    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n    const m = bytes.slice(); const len = m.length * 8; m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n    for (let i = 7; i >= 0; i--) m.push(Math.floor(len / 2 ** (8 * i)) & 0xff);\n    const r = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n    for (let o = 0; o < m.length; o += 64) {\n      for (let t = 0; t < 16; t++) W[t] = (m[o + 4 * t] << 24) | (m[o + 4 * t + 1] << 16) | (m[o + 4 * t + 2] << 8) | m[o + 4 * t + 3];\n      for (let t = 16; t < 64; t++) { const s0 = r(W[t - 15], 7) ^ r(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = r(W[t - 2], 17) ^ r(W[t - 2], 19) ^ (W[t - 2] >>> 10); W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0; }\n      let [a, b, c, d, e, f, g, h] = H;\n      for (let t = 0; t < 64; t++) { const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[t] + W[t]) | 0, S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0; }\n      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n    }\n    const out = []; H.forEach(x => { for (let i = 3; i >= 0; i--) out.push((x >>> (8 * i)) & 0xff); }); return out;\n  };\n  const hmac = (key, msg) => { let k = utf8(key); if (k.length > 64) k = sha(k); while (k.length < 64) k.push(0); const ip = k.map(b => b ^ 0x36), op = k.map(b => b ^ 0x5c); return sha(op.concat(sha(ip.concat(utf8(msg))))); };\n  return (id, papel) => hmac(SEGREDO_LINKS, String(id) + '|' + papel).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);\n})();\n// Página aberta pelo link do e-mail\nconst q = $('Recebe decisão').first().json.query || {};\nconst row = $input.first().json || {};\n\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/\\n/g, '<br>');\nconst tabDifs = (pl) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:8px 0\"><tr style=\"background:#00223F;color:#fff\"><th style=\"padding:7px;text-align:left\">O que volta ao backup</th><th style=\"padding:7px;text-align:left\">Diferença encontrada</th></tr>' + pl.difs.map(d => '<tr><td style=\"padding:7px;border-bottom:1px solid #e5e7eb;width:34%\"><b>' + esc(d.nome) + '</b></td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(d.mudanca) + '</td></tr>').join('') + '</table>';\nconst resumoPlano = (pl, motivo) => '<div style=\"font-size:15px;margin-bottom:10px\">Unidade: <b>' + esc(pl.unidade) + '</b> · Voltar para o backup de <b>' + esc(pl.backup_quando) + '</b> (' + esc(pl.backup_id) + ')</div>'\n  + (motivo ? '<div style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:12px 14px;margin:10px 0;font-size:14px\"><b>Por que:</b> ' + esc(motivo) + '</div>' : '')\n  + '<p><b>O que vai acontecer:</b> as configurações abaixo voltam a ficar como estavam no backup. ' + pl.iguais + ' seção(ões) já estão iguais e não serão tocadas. ' + (pl.remover_extras ? 'Itens criados depois do backup serão <b>removidos</b>.' : 'Itens criados depois do backup são <b>mantidos</b>.') + '</p>'\n  + tabDifs(pl)\n  + (pl.avisos.length ? '<p style=\"font-size:13px;color:#92400e\"><b>Atenção:</b> ' + esc(pl.avisos.join(' ')) + '</p>' : '')\n  + '<table style=\"border-collapse:collapse;width:100%;font-size:14px;margin:8px 0\"><tr><td style=\"padding:8px 12px;background:#f5f8fc;width:32%;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Segurança</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Antes de aplicar, é feito um backup da configuração atual. Se alguma dessas seções mudar até a confirmação, nada é aplicado.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Impacto</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Mudanças em VLANs, SD-WAN, VPN ou Wi-Fi podem derrubar conexões por alguns segundos. Prefira fora do horário de pico.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Como desfazer</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Restaurar o backup feito automaticamente antes da aplicação (o número vem no retorno).</td></tr></table>';\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:Arial,sans-serif;max-width:760px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst BASE = \"<N8N_BASE_URL>\";\n\nlet html;\nif (row.solicitacao_id && String(q.t || '') !== assinar(row.solicitacao_id, 'master')) html = pagina('Link inválido', '<p>Este link não é o da aprovação final (ou foi alterado). Use o link do e-mail enviado ao aprovador final. Nada foi alterado.</p>');\nelse if (!row.solicitacao_id) html = pagina('Pedido não encontrado', '<p>Nada foi alterado.</p>');\nelse if (row.status !== 'pendente') html = pagina('Pedido ' + esc(row.solicitacao_id), '<p>Este pedido está <b>' + esc(row.status) + '</b>. Nada foi alterado agora.</p>' + (row.resultado ? '<p>' + esc(row.resultado) + '</p>' : ''));\nelse if (Date.parse(row.expira_em) < Date.now()) html = pagina('Pedido expirado', '<p>Nada foi alterado. Peça a restauração de novo ao agente.</p>');\nelse {\n  const pl = JSON.parse(row.plano_json);\n  const form = (dec, rotulo, cor) => '<form method=\"POST\" action=\"' + BASE + '\" style=\"display:inline-block;margin:6px 8px 6px 0\"><input type=\"hidden\" name=\"id\" value=\"' + esc(row.solicitacao_id) + '\"><input type=\"hidden\" name=\"t\" value=\"' + __T + '\"><input type=\"hidden\" name=\"decisao\" value=\"' + dec + '\"><button type=\"submit\" style=\"padding:12px 22px;background:' + cor + ';color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer\">' + rotulo + '</button></form>';\n  html = pagina('Confirmar a restauração de ' + esc(pl.unidade), resumoPlano(pl, row.motivo) + '<p>' + (q.decisao === 'rejeitado' ? 'Você escolheu <b>Rejeitar</b>. Confirme abaixo:' : 'Revise e confirme:') + '</p>' + (q.decisao === 'rejeitado' ? form('rejeitado', 'Confirmar rejeição', '#b3261e') : form('aprovado', 'Confirmar e restaurar', '#188038') + form('rejeitado', 'Rejeitar', '#b3261e')));\n}\nreturn [{ json: { html } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "b9dfff4f-9c14-4b93-9474-cf5231b61a35",
+      "name": "Mostra página de decisão",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        400
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Monta página de decisão').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "a743f2d3-dd6a-4df2-a11d-11451a9196e7",
+      "name": "Recebe confirmação",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        700
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "meraki-restaurar",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "c1807f51-4d30-4eb6-ae78-24c610e4c6d4",
+      "name": "Busca pedido (confirmação)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        700
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_restauracoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.body.id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5aec9cc9-78bf-44eb-847c-da1478dfb927",
+      "name": "Avalia confirmação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        700
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Assinatura dos links de aprovação (HMAC-SHA256): cada aprovador tem um link próprio ----------\nconst SEGREDO_LINKS = '<ID>';\nconst assinar = (() => {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const utf8 = s => Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));\n  const sha = (bytes) => {\n    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n    const m = bytes.slice(); const len = m.length * 8; m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n    for (let i = 7; i >= 0; i--) m.push(Math.floor(len / 2 ** (8 * i)) & 0xff);\n    const r = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n    for (let o = 0; o < m.length; o += 64) {\n      for (let t = 0; t < 16; t++) W[t] = (m[o + 4 * t] << 24) | (m[o + 4 * t + 1] << 16) | (m[o + 4 * t + 2] << 8) | m[o + 4 * t + 3];\n      for (let t = 16; t < 64; t++) { const s0 = r(W[t - 15], 7) ^ r(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = r(W[t - 2], 17) ^ r(W[t - 2], 19) ^ (W[t - 2] >>> 10); W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0; }\n      let [a, b, c, d, e, f, g, h] = H;\n      for (let t = 0; t < 64; t++) { const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[t] + W[t]) | 0, S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0; }\n      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n    }\n    const out = []; H.forEach(x => { for (let i = 3; i >= 0; i--) out.push((x >>> (8 * i)) & 0xff); }); return out;\n  };\n  const hmac = (key, msg) => { let k = utf8(key); if (k.length > 64) k = sha(k); while (k.length < 64) k.push(0); const ip = k.map(b => b ^ 0x36), op = k.map(b => b ^ 0x5c); return sha(op.concat(sha(ip.concat(utf8(msg))))); };\n  return (id, papel) => hmac(SEGREDO_LINKS, String(id) + '|' + papel).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);\n})();\n// Confirmação (POST)\nconst b = $('Recebe confirmação').first().json.body || {};\nconst row = $('Busca pedido (confirmação)').first().json || {};\n\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/\\n/g, '<br>');\nconst tabDifs = (pl) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:8px 0\"><tr style=\"background:#00223F;color:#fff\"><th style=\"padding:7px;text-align:left\">O que volta ao backup</th><th style=\"padding:7px;text-align:left\">Diferença encontrada</th></tr>' + pl.difs.map(d => '<tr><td style=\"padding:7px;border-bottom:1px solid #e5e7eb;width:34%\"><b>' + esc(d.nome) + '</b></td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(d.mudanca) + '</td></tr>').join('') + '</table>';\nconst resumoPlano = (pl, motivo) => '<div style=\"font-size:15px;margin-bottom:10px\">Unidade: <b>' + esc(pl.unidade) + '</b> · Voltar para o backup de <b>' + esc(pl.backup_quando) + '</b> (' + esc(pl.backup_id) + ')</div>'\n  + (motivo ? '<div style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:12px 14px;margin:10px 0;font-size:14px\"><b>Por que:</b> ' + esc(motivo) + '</div>' : '')\n  + '<p><b>O que vai acontecer:</b> as configurações abaixo voltam a ficar como estavam no backup. ' + pl.iguais + ' seção(ões) já estão iguais e não serão tocadas. ' + (pl.remover_extras ? 'Itens criados depois do backup serão <b>removidos</b>.' : 'Itens criados depois do backup são <b>mantidos</b>.') + '</p>'\n  + tabDifs(pl)\n  + (pl.avisos.length ? '<p style=\"font-size:13px;color:#92400e\"><b>Atenção:</b> ' + esc(pl.avisos.join(' ')) + '</p>' : '')\n  + '<table style=\"border-collapse:collapse;width:100%;font-size:14px;margin:8px 0\"><tr><td style=\"padding:8px 12px;background:#f5f8fc;width:32%;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Segurança</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Antes de aplicar, é feito um backup da configuração atual. Se alguma dessas seções mudar até a confirmação, nada é aplicado.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Impacto</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Mudanças em VLANs, SD-WAN, VPN ou Wi-Fi podem derrubar conexões por alguns segundos. Prefira fora do horário de pico.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Como desfazer</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Restaurar o backup feito automaticamente antes da aplicação (o número vem no retorno).</td></tr></table>';\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:Arial,sans-serif;max-width:760px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst BASE = \"<N8N_BASE_URL>\";\n\nlet rota = 'invalido', html = '', plano = null;\nif (row.solicitacao_id && String(b.t || '') !== assinar(row.solicitacao_id, 'master')) html = pagina('Link inválido', '<p>Este link não é o da aprovação final (ou foi alterado). Use o link do e-mail enviado ao aprovador final. Nada foi alterado.</p>');\nelse if (!row.solicitacao_id) html = pagina('Pedido não encontrado', '<p>Nada foi alterado.</p>');\nelse if (row.status !== 'pendente') html = pagina('Pedido já decidido', '<p>Status atual: <b>' + esc(row.status) + '</b>. Nada foi alterado agora.</p>');\nelse if (Date.parse(row.expira_em) < Date.now()) html = pagina('Pedido expirado', '<p>Nada foi alterado. Peça a restauração de novo ao agente.</p>');\nelse if (b.decisao === 'rejeitado') { rota = 'rejeitar'; html = pagina('Restauração rejeitada', '<p>Nada foi alterado em ' + esc(row.unidade) + '.</p>'); }\nelse if (b.decisao === 'aprovado') { rota = 'executar'; plano = JSON.parse(row.plano_json); }\nreturn [{ json: { rota, html, solicitacao_id: row.solicitacao_id || '', plano, hashes: row.hashes_json ? JSON.parse(row.hashes_json) : {}, motivo: row.motivo || '', unidade_backup: (plano && plano.network_id === 'ORG') ? 'organização' : (row.unidade || '') } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "2cdaa5ad-38fe-4f25-b463-76055d506718",
+      "name": "Roteia",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        700
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "0563350c-d177-46ef-815d-63d98e798ae7",
+                    "leftValue": "={{ $json.rota }}",
+                    "rightValue": "executar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "executar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6bd3fde9-9405-40a7-ac78-4063c7c08580",
+                    "leftValue": "={{ $json.rota }}",
+                    "rightValue": "rejeitar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "rejeitar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e154453c-6214-433c-a981-608d66d18bc1",
+                    "leftValue": "={{ $json.rota }}",
+                    "rightValue": "invalido",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "invalido"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "709a618b-9f33-4910-b5f3-06b94e852eb9",
+      "name": "Marca em execução",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_restauracoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Avalia confirmação').first().json.solicitacao_id }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "em_execucao",
+            "decidido_em": "={{ $now.setZone('America/Sao_Paulo').toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e73769ae-4481-4fc5-a36e-b946716c5708",
+      "name": "Backup antes de restaurar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        600
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IVbVClKoxeJaamPV"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "acao": "backup",
+            "unidade": "={{ $('Avalia confirmação').first().json.unidade_backup }}",
+            "backup_id": "",
+            "secao": "",
+            "motivo": "=Antes de restaurar ({{ $('Avalia confirmação').first().json.solicitacao_id }})",
+            "tipo": "pre_restauracao"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "acao",
+              "displayName": "acao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "backup_id",
+              "displayName": "backup_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "secao",
+              "displayName": "secao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "tipo",
+              "displayName": "tipo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "430906c2-ff86-47ab-ad24-1936e00d5e48",
+      "name": "Leituras de revalidação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        600
+      ],
+      "parameters": {
+        "jsCode": "// Lê de novo as seções que serão alteradas (revalidação)\nconst a = $('Avalia confirmação').first().json;\nconst l = (a.plano.leituras || []);\nreturn l.length ? l.map(x => ({ json: x })) : [{ json: { secao: '__nada__', url: 'https://api.meraki.com/api/v1/organizations/<ORG_ID>' } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "7d7a55c0-51a9-4986-a1c7-166cc24acc49",
+      "name": "Lê para revalidar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        600
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1100
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "8974d1fc-c9e9-471d-96ef-43c1f3884606",
+      "name": "Revalida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        600
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Catálogo de configurações Meraki (backup e restauração) ----------\nconst ORG = '<ORG_ID>';\nconst API = 'https://api.meraki.com/api/v1';\n// t: obj (um objeto, restaura com PUT) | lista (itens casados pela chave). so_leitura: guardado, não restaurado.\nconst CAT = [\n  { s: 'network_info', p: '', prod: '*', t: 'obj', nome: 'Dados da network (nome, fuso, tags)', pick: ['name', 'timeZone', 'tags', 'notes'] },\n  { s: 'network_group_policies', p: '/groupPolicies', prod: '*', t: 'lista', nome: 'Group policies', chave: 'name', id: 'groupPolicyId', ro: ['groupPolicyId'] },\n  { s: 'network_syslog', p: '/syslogServers', prod: '*', t: 'obj', nome: 'Servidores syslog' },\n  { s: 'network_snmp', p: '/snmp', prod: '*', t: 'obj', nome: 'SNMP' },\n  { s: 'network_alerts', p: '/alerts/settings', prod: '*', t: 'obj', nome: 'Alertas' },\n  { s: 'network_traffic_analysis', p: '/trafficAnalysis', prod: '*', t: 'obj', nome: 'Análise de tráfego' },\n  { s: 'network_netflow', p: '/netflow', prod: '*', t: 'obj', nome: 'NetFlow' },\n  { s: 'network_firmware', p: '/firmwareUpgrades', prod: '*', t: 'obj', nome: 'Firmware (janela e versões)', so_leitura: true },\n  { s: 'network_devices', p: '/devices', prod: '*', t: 'lista', nome: 'Equipamentos (nome, tags, endereço)', chave: 'serial', id: 'serial', abs: (id) => '/devices/' + id, pick: ['name', 'tags', 'address', 'notes', 'lat', 'lng'], semCriar: true, semRemover: true },\n  { s: 'appliance_vlans_settings', p: '/appliance/vlans/settings', prod: 'appliance', t: 'obj', nome: 'VLANs ligadas/desligadas' },\n  { s: 'appliance_vlans', p: '/appliance/vlans', prod: 'appliance', t: 'lista', nome: 'VLANs e DHCP', chave: 'id', id: 'id', ro: ['id', 'networkId', 'interfaceId', 'mask', 'cidr'] },\n  { s: 'appliance_ports', p: '/appliance/ports', prod: 'appliance', t: 'lista', nome: 'Portas LAN do MX', chave: 'number', id: 'number', ro: ['number'], semCriar: true, semRemover: true },\n  { s: 'appliance_static_routes', p: '/appliance/staticRoutes', prod: 'appliance', t: 'lista', nome: 'Rotas estáticas', chave: 'subnet', id: 'id', ro: ['id', 'networkId', 'ipVersion'] },\n  { s: 'appliance_firewall_l3', p: '/appliance/firewall/l3FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L3 (saída)', semDefault: true },\n  { s: 'appliance_firewall_l7', p: '/appliance/firewall/l7FirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall L7' },\n  { s: 'appliance_firewall_inbound', p: '/appliance/firewall/inboundFirewallRules', prod: 'appliance', t: 'obj', nome: 'Firewall de entrada', semDefault: true },\n  { s: 'appliance_port_forwarding', p: '/appliance/firewall/portForwardingRules', prod: 'appliance', t: 'obj', nome: 'Port forwarding' },\n  { s: 'appliance_nat_1_1', p: '/appliance/firewall/oneToOneNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:1' },\n  { s: 'appliance_nat_1_n', p: '/appliance/firewall/oneToManyNatRules', prod: 'appliance', t: 'obj', nome: 'NAT 1:N' },\n  { s: 'appliance_content_filtering', p: '/appliance/contentFiltering', prod: 'appliance', t: 'obj', nome: 'Filtro de conteúdo', cf: true },\n  { s: 'appliance_intrusion', p: '/appliance/security/intrusion', prod: 'appliance', t: 'obj', nome: 'IDS/IPS' },\n  { s: 'appliance_malware', p: '/appliance/security/malware', prod: 'appliance', t: 'obj', nome: 'AMP (malware)' },\n  { s: 'appliance_shaping_global', p: '/appliance/trafficShaping', prod: 'appliance', t: 'obj', nome: 'Limite global por cliente' },\n  { s: 'appliance_shaping_rules', p: '/appliance/trafficShaping/rules', prod: 'appliance', t: 'obj', nome: 'Regras de traffic shaping' },\n  { s: 'appliance_uplink_bandwidth', p: '/appliance/trafficShaping/uplinkBandwidth', prod: 'appliance', t: 'obj', nome: 'Banda das WANs' },\n  { s: 'appliance_performance_classes', p: '/appliance/trafficShaping/customPerformanceClasses', prod: 'appliance', t: 'lista', nome: 'Classes de desempenho SD-WAN', chave: 'name', id: 'customPerformanceClassId', ro: ['customPerformanceClassId'] },\n  { s: 'appliance_uplink_selection', p: '/appliance/trafficShaping/uplinkSelection', prod: 'appliance', t: 'obj', nome: 'SD-WAN (WAN principal, failover, balanceamento)' },\n  { s: 'appliance_vpn_site_to_site', p: '/appliance/vpn/siteToSiteVpn', prod: 'appliance', t: 'obj', nome: 'AutoVPN (hubs e redes)' },\n  { s: 'appliance_vpn_bgp', p: '/appliance/vpn/bgp', prod: 'appliance', t: 'obj', nome: 'BGP da VPN' },\n  { s: 'appliance_settings', p: '/appliance/settings', prod: 'appliance', t: 'obj', nome: 'Ajustes gerais do MX', ro: ['dynamicDns.url'] },\n  { s: 'appliance_warm_spare', p: '/appliance/warmSpare', prod: 'appliance', t: 'obj', nome: 'Warm spare (HA)', so_leitura: true },\n  { s: 'wireless_settings', p: '/wireless/settings', prod: 'wireless', t: 'obj', nome: 'Ajustes gerais do Wi-Fi', ro: ['regulatoryDomain'] },\n  { s: 'wireless_rf_profiles', p: '/wireless/rfProfiles', prod: 'wireless', t: 'lista', nome: 'Perfis de RF', chave: 'name', id: 'id', ro: ['id', 'networkId', 'isIndoorDefault', 'isOutdoorDefault'] },\n  { s: 'wireless_ssids', p: '/wireless/ssids', prod: 'wireless', t: 'lista', nome: 'Redes Wi-Fi (SSIDs)', chave: 'number', id: 'number', ro: ['number', 'ssidAdminAccessible', 'adminSplashUrl', 'splashUrl', 'localAuth'], semCriar: true, semRemover: true }\n];\nconst CAT_SSID = [\n  { suf: 'l3', p: (n) => '/wireless/ssids/' + n + '/firewall/l3FirewallRules', t: 'obj', nome: 'Firewall L3 do SSID', ssidL3: true },\n  { suf: 'l7', p: (n) => '/wireless/ssids/' + n + '/firewall/l7FirewallRules', t: 'obj', nome: 'Firewall L7 do SSID' },\n  { suf: 'shaping', p: (n) => '/wireless/ssids/' + n + '/trafficShaping/rules', t: 'obj', nome: 'Traffic shaping do SSID' }\n];\nconst CAT_ORG = [\n  { s: 'org_vpn_firewall', abs: '/organizations/' + ORG + '/appliance/vpn/vpnFirewallRules', t: 'obj', nome: 'Firewall do AutoVPN (organização)', semDefault: true },\n  { s: 'org_third_party_vpn', abs: '/organizations/' + ORG + '/appliance/vpn/thirdPartyVPNPeers', t: 'obj', nome: 'VPNs com terceiros (organização)' },\n  { s: 'org_policy_objects', abs: '/organizations/' + ORG + '/policyObjects', t: 'lista', nome: 'Policy objects (organização)', so_leitura: true },\n  { s: 'org_policy_object_groups', abs: '/organizations/' + ORG + '/policyObjects/groups', t: 'lista', nome: 'Grupos de policy objects (organização)', so_leitura: true }\n];\nconst specDe = (secao) => {\n  const m = String(secao).match(/^wireless_ssid_(\\d+)_(l3|l7|shaping)$/);\n  if (m) { const c = CAT_SSID.find(x => x.suf === m[2]); return Object.assign({}, c, { s: secao, ssid: Number(m[1]), nome: c.nome + ' ' + m[1] }); }\n  return CAT.find(x => x.s === secao) || CAT_ORG.find(x => x.s === secao) || null;\n};\n// ---------- utilidades ----------\nconst estavel = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((a, kk) => { a[kk] = x[kk]; return a; }, {}) : x);\nconst hashTxt = (str) => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, <ID>); h2 = Math.imul(h2 ^ ch, <ID>); } h1 = Math.imul(h1 ^ (h1 >>> 16), <ID>) ^ Math.imul(h2 ^ (h2 >>> 13), <ID>); h2 = Math.imul(h2 ^ (h2 >>> 16), <ID>) ^ Math.imul(h1 ^ (h1 >>> 13), <ID>); return (<ID> * (<ID> & h2) + (h1 >>> 0)).toString(16); };\nconst SEGREDO = /psk|secret|password|passphrase|communityString|sharedSecret|privateKey/i;\nconst mascarar = (v) => { if (Array.isArray(v)) return v.map(mascarar); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) ? '••••' : mascarar(v[k]); return o; } return v; };\nconst temSegredo = (v) => { if (Array.isArray(v)) return v.some(temSegredo); if (v && typeof v === 'object') return Object.keys(v).some(k => (SEGREDO.test(k) && typeof v[k] === 'string' && v[k]) || temSegredo(v[k])); return false; };\nconst tirar = (o, campos) => { const c = JSON.parse(JSON.stringify(o)); (campos || []).forEach(f => { const ps = f.split('.'); let x = c; for (let i = 0; i < ps.length - 1; i++) { x = x && x[ps[i]]; } if (x) delete x[ps[ps.length - 1]]; }); return c; };\nconst pegar = (o, campos) => { const c = {}; (campos || []).forEach(f => { if (o && o[f] !== undefined) c[f] = o[f]; }); return c; };\nconst semRegraPadrao = (rules) => (rules || []).filter(r => !/^Default rule$/i.test(String(r.comment || '')) && !(r.policy === 'allow' && r.srcCidr === 'Any' && r.destCidr === 'Any' && r.protocol === 'Any' && /default/i.test(String(r.comment || ''))));\n// Corpo \"restaurável\" de uma seção do tipo objeto (também usado para comparar)\nconst corpoObj = (sp, o) => {\n  o = o || {};\n  if (sp.pick) return pegar(o, sp.pick);\n  if (sp.ssidL3) { const lan = (o.rules || []).find(r => r.destCidr === 'Local LAN'); return { rules: semRegraPadrao(o.rules).filter(r => r.destCidr !== 'Local LAN').map(r => { const x = Object.assign({}, r); delete x.ipVer; return x; }), allowLanAccess: lan ? lan.policy === 'allow' : true }; }\n  if (sp.semDefault) { const out = tirar(o, sp.ro); out.rules = semRegraPadrao(o.rules); const d = (o.rules || []).find(r => /^Default rule$/i.test(String(r.comment || ''))); if (d && d.syslogEnabled !== undefined) out.syslogDefaultRule = !!d.syslogEnabled; return out; }\n  if (sp.cf) { const out = tirar(o, sp.ro); out.blockedUrlCategories = (o.blockedUrlCategories || []).map(c => (c && c.id) ? c.id : c); return out; }\n  return tirar(o, sp.ro);\n};\nconst corpoItem = (sp, it) => sp.pick ? pegar(it, sp.pick) : tirar(it, sp.ro);\nconst chaveDe = (sp, it) => String(it && it[sp.chave] !== undefined ? it[sp.chave] : '');\n// Forma normalizada (para comparar backup x atual)\nconst normal = (sp, dado) => {\n  if (sp.t === 'obj') return estavel(corpoObj(sp, dado));\n  const arr = Array.isArray(dado) ? dado : [];\n  return estavel(arr.map(it => [chaveDe(sp, it), corpoItem(sp, it)]).sort((a, b) => a[0] < b[0] ? -1 : 1));\n};\n\n\n// Revalidação: só aplica se nada mudou desde o pedido e se o backup de segurança foi feito\nconst a = $('Avalia confirmação').first().json;\nconst Ls = $('Leituras de revalidação').all().map(i => i.json), Rs = $('Lê para revalidar').all().map(i => i.json);\nlet bkp = {}; try { bkp = $('Backup antes de restaurar').first().json || {}; } catch (e) {}\nconst mudou = [];\nLs.forEach((l, i) => {\n  if (l.secao === '__nada__') return;\n  const sp = specDe(l.secao), r = Rs[i];\n  if (!r || r.error || r.body === undefined) { mudou.push(sp.nome + ' (não consegui ler)'); return; }\n  if (hashTxt(normal(sp, r.body)) !== a.hashes[l.secao]) mudou.push(sp.nome);\n});\nconst problemas = [];\nif (bkp.status !== 'gravado') problemas.push('o backup de segurança da configuração atual não foi gravado (' + String(bkp.mensagem || bkp.status || 'sem resposta').slice(0, 150) + ')');\nif (mudou.length) problemas.push('estas configurações mudaram desde o pedido: ' + mudou.join(', ') + '. Simule de novo para ver o estado atual');\nreturn [{ json: { ok: problemas.length === 0, problemas, backup_pre_id: bkp.backup_id || '' } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "e0f17a08-4d34-4e25-ba43-2d5415b70193",
+      "name": "Pode aplicar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b8795b68-53ef-4534-bb74-d2d84d90a615",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "8b8af6dc-9b46-4097-92b2-f823af6ee74b",
+      "name": "Prepara chamadas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        500
+      ],
+      "parameters": {
+        "jsCode": "return $('Avalia confirmação').first().json.plano.ops.map(o => ({ json: o }));"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "7cd71f25-8a86-4302-8998-f32f6e6b0573",
+      "name": "Aplica",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        500
+      ],
+      "parameters": {
+        "method": "={{ $json.metodo }}",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.corpo || {}) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 400
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "71029d04-2815-46bf-8444-36d1132652f5",
+      "name": "Resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        650
+      ],
+      "parameters": {
+        "jsCode": "// Resultado da restauração\nconst seguro = (n) => { try { return $(n).all().map(i => i.json); } catch (e) { return []; } };\nconst a = $('Avalia confirmação').first().json; const pl = a.plano;\nconst rv = seguro('Revalida')[0] || {};\n\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/\\n/g, '<br>');\nconst tabDifs = (pl) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:8px 0\"><tr style=\"background:#00223F;color:#fff\"><th style=\"padding:7px;text-align:left\">O que volta ao backup</th><th style=\"padding:7px;text-align:left\">Diferença encontrada</th></tr>' + pl.difs.map(d => '<tr><td style=\"padding:7px;border-bottom:1px solid #e5e7eb;width:34%\"><b>' + esc(d.nome) + '</b></td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(d.mudanca) + '</td></tr>').join('') + '</table>';\nconst resumoPlano = (pl, motivo) => '<div style=\"font-size:15px;margin-bottom:10px\">Unidade: <b>' + esc(pl.unidade) + '</b> · Voltar para o backup de <b>' + esc(pl.backup_quando) + '</b> (' + esc(pl.backup_id) + ')</div>'\n  + (motivo ? '<div style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:12px 14px;margin:10px 0;font-size:14px\"><b>Por que:</b> ' + esc(motivo) + '</div>' : '')\n  + '<p><b>O que vai acontecer:</b> as configurações abaixo voltam a ficar como estavam no backup. ' + pl.iguais + ' seção(ões) já estão iguais e não serão tocadas. ' + (pl.remover_extras ? 'Itens criados depois do backup serão <b>removidos</b>.' : 'Itens criados depois do backup são <b>mantidos</b>.') + '</p>'\n  + tabDifs(pl)\n  + (pl.avisos.length ? '<p style=\"font-size:13px;color:#92400e\"><b>Atenção:</b> ' + esc(pl.avisos.join(' ')) + '</p>' : '')\n  + '<table style=\"border-collapse:collapse;width:100%;font-size:14px;margin:8px 0\"><tr><td style=\"padding:8px 12px;background:#f5f8fc;width:32%;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Segurança</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Antes de aplicar, é feito um backup da configuração atual. Se alguma dessas seções mudar até a confirmação, nada é aplicado.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Impacto</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Mudanças em VLANs, SD-WAN, VPN ou Wi-Fi podem derrubar conexões por alguns segundos. Prefira fora do horário de pico.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Como desfazer</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Restaurar o backup feito automaticamente antes da aplicação (o número vem no retorno).</td></tr></table>';\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:Arial,sans-serif;max-width:760px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst BASE = \"<N8N_BASE_URL>\";\n\nlet status, titulo, corpo, resultado;\nif (!rv.ok) {\n  status = 'bloqueada_revalidacao'; titulo = 'Não restaurado: revalidação';\n  corpo = '<p><b>Nada foi alterado.</b> Motivo: ' + esc((rv.problemas || ['falha na revalidação']).join('; ')) + '.</p>';\n  resultado = 'Bloqueada: ' + (rv.problemas || []).join('; ');\n} else {\n  const ops = seguro('Prepara chamadas'), res = seguro('Aplica');\n  const falhas = ops.map((o, i) => (res[i] && res[i].error) ? o.rotulo + ': ' + String(res[i].error.message || '').slice(0, 160) : null).filter(Boolean);\n  const okc = ops.length - falhas.length;\n  status = falhas.length ? (okc ? 'restaurada_parcial' : 'erro') : 'restaurada';\n  titulo = status === 'restaurada' ? 'Configuração de ' + pl.unidade + ' restaurada' : (status === 'erro' ? 'Restauração falhou' : 'Restauração parcial em ' + pl.unidade);\n  corpo = '<p>' + okc + ' de ' + ops.length + ' chamada(s) aplicada(s) a partir do backup de <b>' + esc(pl.backup_quando) + '</b>.</p>' + tabDifs(pl)\n    + (falhas.length ? '<p style=\"color:#b3261e\"><b>Falhas:</b><br>' + falhas.map(esc).join('<br>') + '</p>' : '')\n    + '<p><b>Backup de segurança feito antes:</b> ' + esc(rv.backup_pre_id) + '. Para desfazer, peça ao agente a restauração desse backup.</p>';\n  resultado = status + ' | ' + okc + '/' + ops.length + ' chamadas | backup antes: ' + rv.backup_pre_id + (falhas.length ? ' | falhas: ' + falhas.join('; ') : '');\n}\nreturn [{ json: { solicitacao_id: a.solicitacao_id, status, resultado: resultado.slice(0, 1500), backup_pre_id: rv.backup_pre_id || '', decidido_em: $now.setZone('America/Sao_Paulo').toISO(), html: pagina((status.startsWith('restaurada') ? '✔ ' : '✖ ') + esc(titulo), corpo), titulo, corpo, unidade: pl.unidade } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ec516dbe-c115-4881-86fa-56f39eb3a6e6",
+      "name": "Registra resultado",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        650
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_restauracoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Resultado').first().json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Resultado').first().json.status }}",
+            "resultado": "={{ $('Resultado').first().json.resultado }}",
+            "backup_pre_id": "={{ $('Resultado').first().json.backup_pre_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "backup_pre_id",
+              "displayName": "backup_pre_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "dc623452-a56d-407e-9bde-ae46c73e9dfd",
+      "name": "Responde resultado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3080,
+        650
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Resultado').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "fd6efc0a-7074-43c0-923b-ba69f88cae07",
+      "name": "Monta e-mail de resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        650
+      ],
+      "parameters": {
+        "jsCode": "const p = $('Resultado').first().json;\nconst REMETENTE = '<EMAIL>';\nconst NOME = 'Automação Infra';\nconst APROVADOR = '<EMAIL>, <EMAIL>';\nconst html = '<div style=\"font-family:Arial,sans-serif;max-width:760px;color:#1f2937;line-height:1.45\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase\">Retorno · Restauração de configuração Meraki</div><h2 style=\"margin:4px 0 8px;color:' + (p.status.startsWith('restaurada') ? '#188038' : '#b3261e') + '\">' + p.titulo + '</h2>' + p.corpo + '<hr style=\"border:0;border-top:1px solid #e5e7eb\"><p style=\"font-size:11px;color:#9ca3af\">Pedido ' + p.solicitacao_id + ' · status ' + p.status + '</p></div>';\nconst b64 = t => Buffer.from(t, 'utf8').toString('base64');\nconst assunto = (/pendenc|parcial/i.test(p.status) ? '[Parcial] ' : p.status.startsWith('restaurada') ? '[Concluído] ' : '[Não restaurado] ') + 'Restauração de ' + p.unidade + ' · ' + p.solicitacao_id;\n// Logo embutido no e-mail (inline, Content-ID): aparece mesmo quando o cliente bloqueia imagens externas\nconst LOGO_URL = '<URL>';\nconst LOGO_B64 = '<BASE64_BLOB>';\nconst BND = 'empresa_' + Date.now().toString(36);\nconst linhas76 = s => s.match(/.{1,76}/g).join('\\r\\n');\nconst mime = ['From: =?UTF-8?B?' + b64(NOME) + '?= <' + REMETENTE + '>', 'To: ' + APROVADOR, 'Reply-To: ' + REMETENTE, 'Subject: =?UTF-8?B?' + b64(assunto) + '?=', 'MIME-Version: 1.0', 'Content-Type: multipart/related; boundary=\"' + BND + '\"',\n  '',\n  '--' + BND,\n  'Content-Type: text/html; charset=UTF-8',\n  'Content-Transfer-Encoding: base64',\n  '',\n  linhas76(b64(html.split(LOGO_URL).join('cid:logo-<EMPRESA>'))),\n  '--' + BND,\n  'Content-Type: image/png; name=\"<EMPRESA>.png\"',\n  'Content-Transfer-Encoding: base64',\n  'Content-ID: <logo-<EMPRESA>>',\n  'Content-Disposition: inline; filename=\"<EMPRESA>.png\"',\n  '',\n  linhas76(LOGO_B64),\n  '--' + BND + '--',\n  ''].join('\\r\\n');\nreturn [{ json: { raw: Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '') } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "82c84d45-817d-4ba4-9f99-1ed51bdb3651",
+      "name": "Envia e-mail de resultado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3520,
+        650
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<URL>",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "d4e65686-9e31-42ef-8714-2b68401cf436",
+      "name": "Registra rejeição",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        800
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_restauracoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Avalia confirmação').first().json.solicitacao_id }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "rejeitado",
+            "decidido_em": "={{ $now.setZone('America/Sao_Paulo').toISO() }}",
+            "resultado": "Rejeitado pelo aprovador. Nada foi alterado."
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "aa7929f1-12c1-4cdd-84e4-33c24adfb9fc",
+      "name": "Responde página",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1100,
+        850
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Avalia confirmação').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "85998307-34eb-4d6a-97f6-b914fe93e7b1",
+      "name": "Avisa o 1º aprovador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        -420
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "<N8N_BASE_URL>",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fluxo: $('Monta e-mail de aprovação').first().json.fluxo, solicitacao_id: $('Monta e-mail de aprovação').first().json.solicitacao_id, assunto: $('Monta e-mail de aprovação').first().json.assunto, link_master: $('Monta e-mail de aprovação').first().json.link_master, html_aprovacao: $('Monta e-mail de aprovação').first().json.html_aprovacao, assinatura_novo: $('Monta e-mail de aprovação').first().json.assinatura_novo }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Recebe pedido": {
+      "main": [
+        [
+          {
+            "node": "Parâmetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parâmetros": {
+      "main": [
+        [
+          {
+            "node": "Redes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redes": {
+      "main": [
+        [
+          {
+            "node": "Backups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backups": {
+      "main": [
+        [
+          {
+            "node": "Resolve",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve": {
+      "main": [
+        [
+          {
+            "node": "Encontrou backup?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seções do backup": {
+      "main": [
+        [
+          {
+            "node": "Monta leituras atuais",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta leituras atuais": {
+      "main": [
+        [
+          {
+            "node": "Lê configuração atual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê configuração atual": {
+      "main": [
+        [
+          {
+            "node": "Planeja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planeja": {
+      "main": [
+        [
+          {
+            "node": "Solicitar aprovação?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra pedido": {
+      "main": [
+        [
+          {
+            "node": "Monta e-mail de aprovação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta e-mail de aprovação": {
+      "main": [
+        [
+          {
+            "node": "Envia e-mail ao aprovador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envia e-mail ao aprovador": {
+      "main": [
+        [
+          {
+            "node": "Avisa o 1º aprovador",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Resposta ao agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recebe decisão": {
+      "main": [
+        [
+          {
+            "node": "Busca pedido (link)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca pedido (link)": {
+      "main": [
+        [
+          {
+            "node": "Monta página de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta página de decisão": {
+      "main": [
+        [
+          {
+            "node": "Mostra página de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recebe confirmação": {
+      "main": [
+        [
+          {
+            "node": "Busca pedido (confirmação)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca pedido (confirmação)": {
+      "main": [
+        [
+          {
+            "node": "Avalia confirmação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avalia confirmação": {
+      "main": [
+        [
+          {
+            "node": "Roteia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marca em execução": {
+      "main": [
+        [
+          {
+            "node": "Backup antes de restaurar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backup antes de restaurar": {
+      "main": [
+        [
+          {
+            "node": "Leituras de revalidação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leituras de revalidação": {
+      "main": [
+        [
+          {
+            "node": "Lê para revalidar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê para revalidar": {
+      "main": [
+        [
+          {
+            "node": "Revalida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Revalida": {
+      "main": [
+        [
+          {
+            "node": "Pode aplicar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara chamadas": {
+      "main": [
+        [
+          {
+            "node": "Aplica",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aplica": {
+      "main": [
+        [
+          {
+            "node": "Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado": {
+      "main": [
+        [
+          {
+            "node": "Registra resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra resultado": {
+      "main": [
+        [
+          {
+            "node": "Responde resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responde resultado": {
+      "main": [
+        [
+          {
+            "node": "Monta e-mail de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta e-mail de resultado": {
+      "main": [
+        [
+          {
+            "node": "Envia e-mail de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra rejeição": {
+      "main": [
+        [
+          {
+            "node": "Responde página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Encontrou backup?": {
+      "main": [
+        [
+          {
+            "node": "Seções do backup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta ao agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solicitar aprovação?": {
+      "main": [
+        [
+          {
+            "node": "Registra pedido",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta ao agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteia": {
+      "main": [
+        [
+          {
+            "node": "Marca em execução",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registra rejeição",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responde página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pode aplicar?": {
+      "main": [
+        [
+          {
+            "node": "Prepara chamadas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

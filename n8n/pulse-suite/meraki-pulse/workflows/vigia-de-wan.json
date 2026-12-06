@@ -1,0 +1,1095 @@
+{
+  "name": "Meraki Pulse | Vigia de WAN",
+  "nodes": [
+    {
+      "id": "693fd740-271a-4cab-92a6-ec58b92c829d",
+      "name": "Seg-sex 8h-19h e sáb 9h-17h (de hora em hora)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8-19 * * 1-5"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 9-17 * * 6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dbad1cb7-f7ce-4664-a631-ff6799588e5b",
+      "name": "Disparo sob demanda",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "modo",
+              "type": "string"
+            },
+            {
+              "name": "unidade",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "7c140d1e-a306-4c17-be90-8ddf28a669cf",
+      "name": "Parâmetros",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Modo de execução: agendado = executa de verdade; disparo manual/agente = simular (padrão) ou executar\nlet modo = 'executar', unidade = '';\nif ($('Disparo sob demanda').isExecuted) {\n  const e = $('Disparo sob demanda').first().json || {};\n  modo = String(e.modo || 'simular').toLowerCase() === 'executar' ? 'executar' : 'simular';\n  unidade = String(e.unidade || '').trim();\n}\nreturn [{ json: { modo, unidade, orgId: '<ORG_ID>' } }];"
+      }
+    },
+    {
+      "id": "e1d4192f-f6e4-4000-b0b1-f7f5fb735cad",
+      "name": "Redes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "66530fae-d8e3-4393-b147-b62081915b63",
+      "name": "Status das WANs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/appliance/uplink/statuses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "389e0c9a-bdef-4a89-8244-391188ec3d9b",
+      "name": "Perda e latência (5 min)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/devices/uplinksLossAndLatency",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timespan",
+              "value": "300"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "71a65399-f5b4-49ce-b5b3-23fed6aa0a4a",
+      "name": "Túneis AutoVPN (15 min)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/appliance/vpn/stats",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timespan",
+              "value": "900"
+            },
+            {
+              "name": "perPage",
+              "value": "300"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "38fb6148-e7f2-4bd1-a6c8-7365332af8e7",
+      "name": "Prepara unidades",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Unidades com MX e duas WANs (hubs na nuvem ficam de fora)\nconst p = $('Parâmetros').first().json;\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst redes = $('Redes').all().map(i => i.json);\nconst sts = $('Status das WANs').all().map(i => i.json);\nconst HUBS = /cloud|equinix|vmx/i;\nconst alvo = [];\nfor (const s of sts) {\n  const r = redes.find(x => x.id === s.networkId); if (!r || HUBS.test(r.name)) continue;\n  if (p.unidade && !norm(r.name).includes(norm(p.unidade))) continue;\n  const ups = (s.uplinks || []).filter(u => /^wan[12]$/.test(u.interface) && u.status !== 'not connected');\n  if (ups.length < 2) continue;\n  alvo.push({ json: { networkId: r.id, unidade: r.name, serial: s.serial } });\n}\nif (!alvo.length) return [{ json: { networkId: '', unidade: '', vazio: true } }];\nreturn alvo;"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "2c8872dd-6329-4fc7-bbf2-015e8d7160d9",
+      "name": "Seleção de uplink",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/appliance/trafficShaping/uplinkSelection",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": false,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": []
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 2,
+              "batchInterval": 400
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "fa7fc8cb-071f-4602-bc59-a6cf5afc5d53",
+      "name": "Estado anterior",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_vigia_wan_estado"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "f1efabc7-2f09-4678-995f-b51df7f31ff7",
+      "name": "Pedidos pendentes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "df823044-639a-43a8-bb05-5c01ed5d722b",
+      "name": "Avalia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// =====================================================================\n// Vigia de WAN: decide se a unidade precisa trocar a WAN principal,\n// desligar o balanceamento ou o AutoVPN ativo-ativo.\n// Regra: a WAN em uso está RUIM e a outra está BOA em 2 leituras seguidas (execução de hora em hora,\n// seg-sex 8h-19h e sáb 9h-17h, fuso America/Sao_Paulo).\n// =====================================================================\nconst p = $('Parâmetros').first().json;\nconst TZ = 'America/Sao_Paulo';\nconst agora = $now.setZone(TZ);\nconst LIM = { perdaRuim: 5, latRuim: 150, vpnRuim: 20, perdaBoa: 1, latBoa: 80, vpnBoa: 2 };\nconst LEITURAS_MIN = 2;           // leituras seguidas (1 por hora: o problema precisa aparecer em 2 horas seguidas)\nconst COOLDOWN_H = 2;             // não repete o mesmo pedido antes disso\nconst r1 = (v) => v == null ? null : Math.round(v * 10) / 10;\nconst alvos = $('Prepara unidades').all().map(i => i.json).filter(a => a.networkId);\nconst sels = $('Seleção de uplink').all().map(i => i.json);\nconst sts = $('Status das WANs').all().map(i => i.json);\nconst ll = $('Perda e latência (5 min)').all().map(i => i.json);\nconst vpn = $('Túneis AutoVPN (15 min)').all().map(i => i.json);\nconst est = $('Estado anterior').all().map(i => i.json).filter(x => x.network_id);\nconst pendTodos = $('Pedidos pendentes').all().map(i => i.json).filter(x => x.solicitacao_id);\n// Pedido 'pendente' com validade vencida não bloqueia nada: é marcado como expirado e avisado no Chat\nconst vencido = (x) => x.expira_em && Date.parse(x.expira_em) < Date.now();\nconst pend = pendTodos.filter(x => !vencido(x));\n\nconst media = (arr) => { const v = arr.filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };\nconst saida = { estado: [], pedidos: [], avisos: [], relatorio: [], expirados: pendTodos.filter(vencido).map(x => ({ solicitacao_id: x.solicitacao_id, unidade: x.unidade, acao: x.acao, valor: x.valor })) };\n\nalvos.forEach((a, idx) => {\n  const sel = sels[idx] && !sels[idx].error ? sels[idx] : null;\n  const st = sts.find(s => s.networkId === a.networkId) || {};\n  const wan = {};\n  ['wan1', 'wan2'].forEach(w => {\n    const u = (st.uplinks || []).find(x => x.interface === w) || {};\n    // Só destinos públicos confiáveis (destinos customizados sem resposta distorcem a média).\n    // A WAN só é considerada ruim se TODOS os destinos públicos estiverem ruins (pega o melhor deles).\n    const porIp = ll.filter(x => x.networkId === a.networkId && x.uplink === w && ['<IP>', '<IP>'].includes(x.ip))\n      .map(x => ({ perda: media((x.timeSeries || []).map(t => t.lossPercent)), lat: media((x.timeSeries || []).filter(t => (t.lossPercent || 0) < 100).map(t => t.latencyMs)) }))\n      .filter(x => x.perda != null);\n    const perda = porIp.length ? Math.min(...porIp.map(x => x.perda)) : null;\n    const lats = porIp.map(x => x.lat).filter(x => x != null);\n    const lat = lats.length ? Math.min(...lats) : null;\n    const v = vpn.find(x => x.networkId === a.networkId) || {};\n    const hub = (v.merakiVpnPeers || []).find(pr => /google/i.test(pr.networkName || ''));\n    const lp = hub ? (hub.lossPercentageSummaries || []).filter(s => s.senderUplink === w) : [];\n    const vpnPerda = lp.length ? Math.max(...lp.map(s => Number(s.avgLossPercentage) || 0)) : null;\n    const motivos = [];\n    if (['failed', 'not connected'].includes(u.status)) motivos.push('sem conexão (link caído, status ' + u.status + ')');\n    if (perda != null && perda >= LIM.perdaRuim) motivos.push('com perda de ' + r1(perda) + '% na internet');\n    if (lat != null && lat >= LIM.latRuim) motivos.push('com latência de ' + Math.round(lat) + ' ms na internet');\n    if (vpnPerda != null && vpnPerda >= LIM.vpnRuim) motivos.push(vpnPerda >= 99 ? 'com o túnel até o vMX Google fora (100% de perda)' : 'com perda de ' + r1(vpnPerda) + '% no túnel até o vMX Google');\n    const boa = ['active', 'ready'].includes(u.status) && (perda == null || perda < LIM.perdaBoa) && (lat == null || lat < LIM.latBoa) && (vpnPerda == null || vpnPerda < LIM.vpnBoa) && (perda != null || vpnPerda != null);\n    wan[w] = { status: u.status || 'desconhecido', perda: r1(perda), lat: lat == null ? null : Math.round(lat), vpnPerda: r1(vpnPerda), ruim: motivos.length > 0, boa, motivos };\n  });\n  const desc = (w) => w.toUpperCase() + ': ' + (wan[w].ruim ? 'RUIM (' + wan[w].motivos.join(', ') + ')' : (wan[w].boa ? 'boa' : 'instável/sem dados')) + ' · internet ' + (wan[w].perda == null ? 's/d' : wan[w].perda + '%') + ' / ' + (wan[w].lat == null ? 's/d' : wan[w].lat + ' ms') + ' · túnel vMX Google ' + (wan[w].vpnPerda == null ? 's/d' : wan[w].vpnPerda + '%');\n  let cond = '', pedido = null, aviso = '';\n  if (!sel) aviso = 'não consegui ler a seleção de uplink';\n  else {\n    const prim = sel.defaultUplink || 'wan1', sec = prim === 'wan1' ? 'wan2' : 'wan1';\n    const P = prim.toUpperCase(), S = sec.toUpperCase();\n    if (wan[prim].ruim && wan[sec].boa) {\n      cond = 'primaria_ruim';\n      pedido = { acao: 'wan_principal', valor: sec,\n        configuracao_atual: 'A ' + P + ' é a internet principal da unidade.',\n        configuracao_proposta: 'A ' + S + ' passa a ser a internet principal; a ' + P + ' fica de reserva.',\n        motivo: 'A ' + P + ', que hoje é a principal, está ' + wan[prim].motivos.join(' e ') + ' há pelo menos 10 minutos.' + (['failed', 'not connected'].includes(wan[prim].status) ? ' O MX já desviou o tráfego para a ' + S + ' sozinho; trocar a principal evita que o tráfego volte para a ' + P + ' cada vez que ela oscilar.' : ' Como a ' + P + ' não caiu de vez, o MX continua mandando o tráfego por ela.') + ' A ' + S + ' está boa agora (internet ' + (wan[sec].perda ?? 's/d') + '% de perda, ' + (wan[sec].lat ?? 's/d') + ' ms; túnel até o vMX Google ' + (wan[sec].vpnPerda ?? 's/d') + '% de perda).',\n        risco: 'Baixo. As conexões abertas podem cair por alguns segundos no momento da troca.',\n        como_desfazer: 'Pedir ao Meraki Pulse a troca de volta para a ' + P + ' quando ela normalizar, ou no Dashboard: Security & SD-WAN › SD-WAN & traffic shaping › Primary uplink = ' + P + '.' };\n    } else if (sel.loadBalancingEnabled && (wan.wan1.ruim !== wan.wan2.ruim) && (wan.wan1.boa || wan.wan2.boa)) {\n      const ruim = wan.wan1.ruim ? 'WAN1' : 'WAN2', boa = wan.wan1.ruim ? 'WAN2' : 'WAN1';\n      cond = 'balanceamento_com_wan_ruim';\n      pedido = { acao: 'load_balance', valor: 'desativar',\n        configuracao_atual: 'O tráfego de internet é dividido entre WAN1 e WAN2 (balanceamento ligado).',\n        configuracao_proposta: 'Desligar o balanceamento: todo o tráfego vai pela ' + P + ' (principal) e a outra fica de reserva.',\n        motivo: 'A ' + ruim + ' está ' + wan[ruim.toLowerCase()].motivos.join(' e ') + ' e continua recebendo parte do tráfego por causa do balanceamento. A ' + boa + ' está boa.',\n        risco: 'Baixo. Perde-se a soma de banda das duas WANs enquanto o balanceamento estiver desligado.',\n        como_desfazer: 'Pedir ao Meraki Pulse para religar o balanceamento quando a ' + ruim + ' normalizar.' };\n      if (ruim === P) { // a ruim é a principal: trocar a principal resolve melhor\n        cond = 'primaria_ruim';\n        pedido = Object.assign({}, pedido, { acao: 'wan_principal', valor: sec, configuracao_atual: 'A ' + P + ' é a internet principal e o balanceamento está ligado.', configuracao_proposta: 'A ' + S + ' passa a ser a principal (o balanceamento pode ser desligado em seguida).' });\n      }\n    } else if (sel.activeActiveAutoVpnEnabled && ((wan.wan1.vpnPerda ?? 0) >= LIM.vpnRuim) !== ((wan.wan2.vpnPerda ?? 0) >= LIM.vpnRuim)) {\n      const ruim = (wan.wan1.vpnPerda ?? 0) >= LIM.vpnRuim ? 'WAN1' : 'WAN2';\n      const outra = ruim === 'WAN1' ? 'wan2' : 'wan1';\n      if (wan[outra].boa) {\n        cond = 'ativo_ativo_com_tunel_ruim';\n        pedido = { acao: 'ativo_ativo', valor: 'desativar',\n          configuracao_atual: 'O AutoVPN usa as duas WANs ao mesmo tempo (ativo-ativo).',\n          configuracao_proposta: 'O AutoVPN passa a usar só a ' + P + ' (principal), com a outra de reserva.',\n          motivo: 'O túnel até o vMX Google pela ' + ruim + ' está com ' + wan[ruim.toLowerCase()].vpnPerda + '% de perda e parte do tráfego dos sistemas ainda passa por ele.',\n          risco: 'Baixo. Os túneis são refeitos em poucos segundos.',\n          como_desfazer: 'Pedir ao Meraki Pulse para religar o ativo-ativo quando o túnel normalizar.' };\n      }\n    }\n    if (!cond && wan.wan1.ruim && wan.wan2.ruim) { cond = 'ambas_ruins'; aviso = 'as duas WANs estão ruins: trocar não resolve. Abrir chamado com as operadoras.'; }\n    else if (!cond && wan[sec].ruim && !wan[prim].ruim) { cond = 'reserva_ruim'; aviso = 'a ' + S + ' (reserva) está ' + wan[sec].motivos.join(' e ') + '. A unidade está funcionando pela ' + P + ', mas SEM redundância. Abrir chamado com a operadora da ' + S + '.'; }\n  }\n  // Persistência e anti-spam\n  const e = est.find(x => x.network_id === a.networkId) || {};\n  const mesma = cond && e.condicao === cond;\n  const contagem = cond ? (mesma ? (Number(e.contagem) || 0) + 1 : 1) : 0;\n  const desde = cond ? (mesma ? e.desde : agora.toISO()) : '';\n  let ultimoPedido = e.ultimo_pedido_em || '', ultimoCond = e.ultimo_pedido_condicao || '';\n  const temPendente = pedido && pend.some(x => x.unidade === a.unidade && x.acao === pedido.acao);\n  // Cooldown progressivo: quanto mais tempo o problema persiste sem decisão, mais espaçado o reenvio (2h → 6h → 12h)\n  const horasProblema = desde ? agora.diff(DateTime.fromISO(desde), 'hours').hours : 0;\n  const cooldownH = horasProblema >= 12 ? 12 : horasProblema >= 4 ? 6 : COOLDOWN_H;\n  const emCooldown = pedido && ultimoCond === cond && ultimoPedido && agora.diff(DateTime.fromISO(ultimoPedido), 'hours').hours < cooldownH;\n  // Balanceamento/ativo-ativo não são urgentes: só pede em horário comercial (07h-20h). Troca da principal pede a qualquer hora.\n  const foraHorario = pedido && cond !== 'primaria_ruim' && (agora.hour < 7 || agora.hour >= 20);\n  let decisao = 'ok';\n  if (cond === 'ambas_ruins' || cond === 'reserva_ruim') decisao = 'aviso';\n  else if (pedido && contagem < LEITURAS_MIN) decisao = 'aguardando confirmação (' + contagem + '/' + LEITURAS_MIN + ' leituras)';\n  else if (pedido && temPendente) decisao = 'já existe pedido pendente de aprovação';\n  else if (pedido && emCooldown) decisao = 'pedido já enviado há menos de ' + cooldownH + 'h';\n  else if (foraHorario) decisao = 'aguardando horário comercial (07h-20h) para pedir';\n  else if (pedido) decisao = 'pedir';\n  if (decisao === 'pedir') {\n    saida.pedidos.push({ unidade: a.unidade, acao: pedido.acao, valor: pedido.valor, configuracao_atual: pedido.configuracao_atual, configuracao_proposta: pedido.configuracao_proposta, motivo: pedido.motivo, risco: pedido.risco, como_desfazer: pedido.como_desfazer, janela_sugerida: 'Imediata: o problema está acontecendo agora', parametros: '', condicao: cond });\n    ultimoPedido = agora.toISO(); ultimoCond = cond;\n  }\n  if (decisao === 'aviso' && contagem === LEITURAS_MIN) saida.avisos.push('🔴 *' + a.unidade + '*: ' + aviso + '\\n' + desc('wan1') + '\\n' + desc('wan2'));\n  if (!cond && e.condicao && Number(e.contagem) >= LEITURAS_MIN) saida.avisos.push('✅ *' + a.unidade + '*: a situação que gerou o pedido (' + e.condicao.replace(/_/g, ' ') + ') normalizou.\\n' + desc('wan1') + '\\n' + desc('wan2'));\n  saida.estado.push({ network_id: a.networkId, unidade: a.unidade, condicao: cond, desde, contagem, ultimo_pedido_em: ultimoPedido, ultimo_pedido_condicao: ultimoCond, detalhe: (desc('wan1') + ' | ' + desc('wan2')).slice(0, 900) });\n  saida.relatorio.push({ unidade: a.unidade, principal: sel ? sel.defaultUplink : 's/d', balanceamento: sel ? !!sel.loadBalancingEnabled : null, ativo_ativo: sel ? !!sel.activeActiveAutoVpnEnabled : null, wan1: desc('wan1'), wan2: desc('wan2'), condicao: cond || 'nenhuma', decisao, motivo: pedido ? pedido.motivo : (aviso || '') });\n});\nreturn [{ json: Object.assign({ modo: p.modo, verificado_em: agora.toFormat('dd/MM HH:mm'), unidades: saida.relatorio.length }, saida) }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "8e32928a-c268-4d39-9cd4-55cbe2c9b58d",
+      "name": "Linhas de estado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "const a = $('Avalia').first().json;\nif (a.modo !== 'executar') return [];\nreturn a.estado.map(e => ({ json: e }));"
+      }
+    },
+    {
+      "id": "3491483b-ab49-4908-91b6-0b6fbe112cfe",
+      "name": "Grava estado",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        -200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_vigia_wan_estado"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "network_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.network_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "network_id": "={{ $json.network_id }}",
+            "unidade": "={{ $json.unidade }}",
+            "condicao": "={{ $json.condicao }}",
+            "desde": "={{ $json.desde }}",
+            "contagem": "={{ $json.contagem }}",
+            "ultimo_pedido_em": "={{ $json.ultimo_pedido_em }}",
+            "ultimo_pedido_condicao": "={{ $json.ultimo_pedido_condicao }}",
+            "detalhe": "={{ $json.detalhe }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "network_id",
+              "displayName": "network_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "condicao",
+              "displayName": "condicao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desde",
+              "displayName": "desde",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contagem",
+              "displayName": "contagem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ultimo_pedido_em",
+              "displayName": "ultimo_pedido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ultimo_pedido_condicao",
+              "displayName": "ultimo_pedido_condicao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detalhe",
+              "displayName": "detalhe",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "268193b9-255d-4ca5-a6b7-e91519d5f7bc",
+      "name": "Pedidos a enviar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const a = $('Avalia').first().json;\nif (a.modo !== 'executar') return [];\nreturn a.pedidos.map(e => ({ json: e }));"
+      }
+    },
+    {
+      "id": "c14707f2-21a0-4267-861d-b89512e97c4e",
+      "name": "Envia pedido para aprovação",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "unidade": "={{ $json.unidade }}",
+            "acao": "={{ $json.acao }}",
+            "valor": "={{ $json.valor }}",
+            "configuracao_atual": "={{ $json.configuracao_atual }}",
+            "configuracao_proposta": "={{ $json.configuracao_proposta }}",
+            "motivo": "={{ $json.motivo }}",
+            "risco": "={{ $json.risco }}",
+            "como_desfazer": "={{ $json.como_desfazer }}",
+            "janela_sugerida": "={{ $json.janela_sugerida }}",
+            "parametros": "={{ $json.parametros }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "acao",
+              "displayName": "acao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "valor",
+              "displayName": "valor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "configuracao_atual",
+              "displayName": "configuracao_atual",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "configuracao_proposta",
+              "displayName": "configuracao_proposta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "risco",
+              "displayName": "risco",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "como_desfazer",
+              "displayName": "como_desfazer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "janela_sugerida",
+              "displayName": "janela_sugerida",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "parametros",
+              "displayName": "parametros",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "18c26674-f7c5-416d-918c-707881ab0168",
+      "name": "Aviso do pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Aviso no Google Chat para cada pedido enviado\nconst peds = $('Pedidos a enviar').all().map(i => i.json);\nconst res = $input.all().map(i => i.json);\nreturn peds.map((p, i) => ({ json: { text: '⚠️ *Vigia de WAN · ' + p.unidade + '*\\n' + p.motivo + '\\n➡️ Pedido enviado para aprovação: *' + p.configuracao_proposta + '*' + ((res[i] || {}).solicitacao_id ? ' (' + res[i].solicitacao_id + ')' : '') + '\\n_Aprovar pelo e-mail \"[Aprovação]\" enviado ao aprovador._' } }));"
+      }
+    },
+    {
+      "id": "863f5e57-45c5-4aa9-b566-191d2b932194",
+      "name": "Google Chat (pedidos)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<GOOGLE_CHAT_WEBHOOK_URL>",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const LOGO = '<URL>'; const t = String($json.text || ''); const linhas = t.split('\\n'); const titulo = linhas[0].replace(/[*_]/g, '').trim(); const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); const corpo = esc(linhas.slice(1).join('\\n')).replace(/\\*([^*\\n]+)\\*/g, '<b>$1</b>').replace(/(^|\\n)_([^\\n]+)_(?=\\n|$)/g, '$1<i>$2</i>').replace(/\\n/g, '<br>'); return JSON.stringify({ text: titulo, cardsV2: [{ cardId: 'meraki-pulse', card: { sections: [{ widgets: [{ image: { imageUrl: LOGO, altText: '<EMPRESA>' } }, { decoratedText: { topLabel: 'Meraki Pulse · Automação Infra', text: '<b>' + esc(titulo) + '</b>', wrapText: true } }, { textParagraph: { text: corpo || ' ' } }] }] } }] }); })() }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "3536ba79-9e4b-465b-b683-6f6f8b483996",
+      "name": "Avisos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const a = $('Avalia').first().json;\nif (a.modo !== 'executar') return [];\nreturn a.avisos.map(t => ({ json: { text: '🛰️ *Vigia de WAN*\\n' + t } }));"
+      }
+    },
+    {
+      "id": "f01ce1bb-1fe2-4726-a3b3-4a79b19ce282",
+      "name": "Google Chat (avisos)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<GOOGLE_CHAT_WEBHOOK_URL>",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const LOGO = '<URL>'; const t = String($json.text || ''); const linhas = t.split('\\n'); const titulo = linhas[0].replace(/[*_]/g, '').trim(); const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); const corpo = esc(linhas.slice(1).join('\\n')).replace(/\\*([^*\\n]+)\\*/g, '<b>$1</b>').replace(/(^|\\n)_([^\\n]+)_(?=\\n|$)/g, '$1<i>$2</i>').replace(/\\n/g, '<br>'); return JSON.stringify({ text: titulo, cardsV2: [{ cardId: 'meraki-pulse', card: { sections: [{ widgets: [{ image: { imageUrl: LOGO, altText: '<EMPRESA>' } }, { decoratedText: { topLabel: 'Meraki Pulse · Automação Infra', text: '<b>' + esc(titulo) + '</b>', wrapText: true } }, { textParagraph: { text: corpo || ' ' } }] }] } }] }); })() }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "9dfbc539-3943-4379-92cf-bb7036f83d66",
+      "name": "Resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const a = $('Avalia').first().json;\nconst prob = a.relatorio.filter(r => r.condicao !== 'nenhuma');\nreturn [{ json: { modo: a.modo, verificado_em: a.verificado_em, unidades_verificadas: a.unidades, com_problema: prob.length, pedidos_que_seriam_enviados: a.modo === 'simular' ? a.pedidos.map(p => p.unidade + ': ' + p.configuracao_proposta) : [], pedidos_enviados: a.modo === 'executar' ? a.pedidos.map(p => p.unidade + ': ' + p.configuracao_proposta) : [], relatorio: a.relatorio } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "e4cf9424-cfab-4e3a-a8cf-f1f348d164a8",
+      "name": "Pedidos expirados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "const a = $('Avalia').first().json;\nif (a.modo !== 'executar') return [];\nreturn a.expirados.map(e => ({ json: e }));"
+      }
+    },
+    {
+      "id": "7ccdc9df-da4f-4a4c-9276-4c4ab06c697d",
+      "name": "Marca como expirado",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        -400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_solicitacoes_mudanca"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.solicitacao_id }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "expirada",
+            "resultado": "Expirou sem decisão do aprovador (marcado pelo Vigia de WAN)."
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": false
+    },
+    {
+      "id": "23ee7acf-5a9f-4703-a660-407981547ca4",
+      "name": "Aviso de expirados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "const ex = $('Pedidos expirados').all().map(i => i.json);\nif (!ex.length) return [];\nreturn [{ json: { text: '⌛ *Pedidos de mudança Meraki que expiraram sem decisão*\\n' + ex.map(e => '• ' + e.unidade + ': ' + e.acao + ' → ' + e.valor + ' (' + e.solicitacao_id + ')').join('\\n') + '\\n_Se o problema continuar, o Vigia de WAN envia um pedido novo._' } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "9b586f1d-03eb-4f68-87fa-8b0b703ac69a",
+      "name": "Google Chat (expirados)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        -400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<GOOGLE_CHAT_WEBHOOK_URL>",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const LOGO = '<URL>'; const t = String($json.text || ''); const linhas = t.split('\\n'); const titulo = linhas[0].replace(/[*_]/g, '').trim(); const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); const corpo = esc(linhas.slice(1).join('\\n')).replace(/\\*([^*\\n]+)\\*/g, '<b>$1</b>').replace(/(^|\\n)_([^\\n]+)_(?=\\n|$)/g, '$1<i>$2</i>').replace(/\\n/g, '<br>'); return JSON.stringify({ text: titulo, cardsV2: [{ cardId: 'meraki-pulse', card: { sections: [{ widgets: [{ image: { imageUrl: LOGO, altText: '<EMPRESA>' } }, { decoratedText: { topLabel: 'Meraki Pulse · Automação Infra', text: '<b>' + esc(titulo) + '</b>', wrapText: true } }, { textParagraph: { text: corpo || ' ' } }] }] } }] }); })() }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Disparo sob demanda": {
+      "main": [
+        [
+          {
+            "node": "Parâmetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parâmetros": {
+      "main": [
+        [
+          {
+            "node": "Redes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redes": {
+      "main": [
+        [
+          {
+            "node": "Status das WANs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status das WANs": {
+      "main": [
+        [
+          {
+            "node": "Perda e latência (5 min)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Perda e latência (5 min)": {
+      "main": [
+        [
+          {
+            "node": "Túneis AutoVPN (15 min)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Túneis AutoVPN (15 min)": {
+      "main": [
+        [
+          {
+            "node": "Prepara unidades",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara unidades": {
+      "main": [
+        [
+          {
+            "node": "Seleção de uplink",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seleção de uplink": {
+      "main": [
+        [
+          {
+            "node": "Estado anterior",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estado anterior": {
+      "main": [
+        [
+          {
+            "node": "Pedidos pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedidos pendentes": {
+      "main": [
+        [
+          {
+            "node": "Avalia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avalia": {
+      "main": [
+        [
+          {
+            "node": "Linhas de estado",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pedidos a enviar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Avisos",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Resposta",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pedidos expirados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas de estado": {
+      "main": [
+        [
+          {
+            "node": "Grava estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedidos a enviar": {
+      "main": [
+        [
+          {
+            "node": "Envia pedido para aprovação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envia pedido para aprovação": {
+      "main": [
+        [
+          {
+            "node": "Aviso do pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aviso do pedido": {
+      "main": [
+        [
+          {
+            "node": "Google Chat (pedidos)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisos": {
+      "main": [
+        [
+          {
+            "node": "Google Chat (avisos)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedidos expirados": {
+      "main": [
+        [
+          {
+            "node": "Marca como expirado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marca como expirado": {
+      "main": [
+        [
+          {
+            "node": "Aviso de expirados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aviso de expirados": {
+      "main": [
+        [
+          {
+            "node": "Google Chat (expirados)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seg-sex 8h-19h e sáb 9h-17h (de hora em hora)": {
+      "main": [
+        [
+          {
+            "node": "Parâmetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

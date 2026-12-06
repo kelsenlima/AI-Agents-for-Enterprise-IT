@@ -1,0 +1,271 @@
+{
+  "name": "Meraki Pulse | Consultar e auditar firewall",
+  "nodes": [
+    {
+      "id": "7dbe3cbb-ac59-4d5b-b906-c1c04f9b66f7",
+      "name": "Recebe consulta de firewall",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "unidade",
+              "type": "string"
+            },
+            {
+              "name": "escopo",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c7403a8e-d6ea-4d3f-ae30-857b9c1270e1",
+      "name": "Lista redes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "redes_raw"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "6ec1909d-0254-4941-9426-166f4c9ab1e8",
+      "name": "Monta leituras",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const e = $('Recebe consulta de firewall').first().json;\nconst norm = s => String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();\nconst raw = $input.first().json.redes_raw;\nconst redes = typeof raw === 'string' ? JSON.parse(raw) : (raw || []);\nconst esc = String(e.escopo || 'tudo').toLowerCase().trim();\nconst ESC = ['tudo', 'mx', 'ssid', 'vpn_org'];\nif (!ESC.includes(esc)) throw new Error('escopo inválido: use tudo, mx, ssid ou vpn_org.');\nconst ORG = 'https://api.meraki.com/api/v1/organizations/<ORG_ID>';\nconst out = [];\nif (esc === 'tudo' || esc === 'vpn_org') out.push({ json: { secao: 'vpn_org', unidade: 'Organização', url: ORG + '/appliance/vpn/vpnFirewallRules' } });\nif (esc !== 'vpn_org') {\n  const alvo = norm(e.unidade);\n  if (!alvo) throw new Error('Informe a unidade (nome ou parte do nome da network). Para o firewall da organização use escopo=vpn_org.');\n  const rede = redes.find(r => norm(r.name) === alvo) || redes.find(r => norm(r.name).includes(alvo));\n  if (!rede) throw new Error('Network \"' + e.unidade + '\" não encontrada.');\n  const N = 'https://api.meraki.com/api/v1/networks/' + rede.id;\n  const t = rede.productTypes || [];\n  if ((esc === 'tudo' || esc === 'mx') && t.includes('appliance')) {\n    [['l3_mx', '/appliance/firewall/l3FirewallRules'], ['l7_mx', '/appliance/firewall/l7FirewallRules'], ['entrada_mx', '/appliance/firewall/inboundFirewallRules'], ['port_forwarding', '/appliance/firewall/portForwardingRules'], ['nat_1to1', '/appliance/firewall/oneToOneNatRules'], ['vlans', '/appliance/vlans']]\n      .forEach(([s, p]) => out.push({ json: { secao: s, unidade: rede.name, url: N + p } }));\n  }\n  if ((esc === 'tudo' || esc === 'ssid') && t.includes('wireless')) out.push({ json: { secao: 'ssids', unidade: rede.name, url: N + '/wireless/ssids', network: N } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "68b30527-5b58-4b91-840d-5f1646935772",
+      "name": "Lê seção",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 250
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "raw",
+              "neverError": true
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "c892fd77-3ad8-4cef-ac29-6ab3ba24b445",
+      "name": "Expande SSIDs habilitados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const pedidos = $('Monta leituras').all().map(i => i.json);\nconst res = $input.all().map(i => i.json);\nconst out = [];\npedidos.forEach((p, i) => {\n  if (p.secao !== 'ssids') return;\n  let ss = [];\n  try { ss = JSON.parse(res[i].raw); } catch (e) {}\n  (Array.isArray(ss) ? ss : []).filter(s => s.enabled).forEach(s => {\n    out.push({ json: { secao: 'l3_ssid', unidade: p.unidade, ssid: s.number, ssid_nome: s.name, url: p.network + '/wireless/ssids/' + s.number + '/firewall/l3FirewallRules' } });\n    out.push({ json: { secao: 'l7_ssid', unidade: p.unidade, ssid: s.number, ssid_nome: s.name, url: p.network + '/wireless/ssids/' + s.number + '/firewall/l7FirewallRules' } });\n  });\n});\nif (!out.length) out.push({ json: { secao: 'nada', url: '' } });\nreturn out;"
+      }
+    },
+    {
+      "id": "d28d79fa-1ed3-4bbe-b57c-16f96f578127",
+      "name": "Lê firewall dos SSIDs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url || \"https://api.meraki.com/api/v1/organizations/<ORG_ID>\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 250
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "raw",
+              "neverError": true
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "fdf11cf5-ed0c-46f8-85a3-21e25b948ff4",
+      "name": "Organiza e audita",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const pj = v => { try { const o = typeof v === 'string' ? JSON.parse(v) : v; return (o && o.errors) ? { erro: o.errors.join('; ') } : o; } catch (e) { return { erro: 'resposta inválida' }; } };\nconst pedidos = $('Monta leituras').all().map(i => i.json);\nconst res = $('Lê seção').all().map(i => i.json);\nconst sp = $('Expande SSIDs habilitados').all().map(i => i.json);\nconst sr = $input.all().map(i => i.json);\nconst ehAny = x => /^any$/i.test(String(x == null ? '' : x).trim());\nconst ip2n = ip => ip.split('.').reduce((a, o) => a * 256 + Number(o), 0);\nconst cidr = c => { const m = String(c).trim().match(/^(\\d+\\.\\d+\\.\\d+\\.\\d+)(?:\\/(\\d+))?$/); if (!m) return null; const b = m[2] === undefined ? 32 : Number(m[2]); const n = ip2n(m[1]); const t = Math.pow(2, 32 - b); const s = Math.floor(n / t) * t; return [s, s + t - 1]; };\nconst cobre = (a, b) => { if (ehAny(a)) return true; if (ehAny(b)) return false; return String(b).split(',').every(bb => { const rb = cidr(bb); return rb && String(a).split(',').some(aa => { const ra = cidr(aa); return ra && ra[0] <= rb[0] && ra[1] >= rb[1]; }); }); };\nconst portaCobre = (a, b) => ehAny(a) || String(a).trim() === String(b).trim();\nconst protoCobre = (a, b) => ehAny(a) || String(a).toLowerCase() === String(b).toLowerCase();\nconst RISCO = ['21', '23', '135', '139', '445', '1433', '3306', '3389', '5900', '22'];\nconst out = { secoes: {}, achados: [] };\nconst add = (sev, onde, texto, recomendacao) => out.achados.push({ severidade: sev, onde, achado: texto, recomendacao });\nconst l3Audit = (onde, regras, comSrc) => {\n  const sd = regras.filter(r => r.comment !== 'Default rule');\n  const def = regras.find(r => r.comment === 'Default rule');\n  sd.forEach((r, i) => {\n    if (r.policy === 'allow' && ehAny(r.destCidr) && (!comSrc || ehAny(r.srcCidr)) && ehAny(r.destPort)) add('alta', onde + ' #' + i, 'Regra \"' + r.comment + '\" permite qualquer destino/porta: anula as regras abaixo dela.', 'Restringir destino/porta ou remover.');\n    if (!r.comment || /^\\s*$/.test(r.comment)) add('baixa', onde + ' #' + i, 'Regra sem comentário.', 'Adicionar comentário descrevendo dono e motivo.');\n    if (r.policy === 'deny' && !r.syslogEnabled && comSrc) add('baixa', onde + ' #' + i, 'Deny \"' + r.comment + '\" sem syslog: bloqueios não ficam registrados.', 'Ativar syslog na regra (se houver servidor syslog).');\n    for (let j = 0; j < i; j++) {\n      const s = sd[j];\n      if ((!comSrc || cobre(s.srcCidr, r.srcCidr)) && cobre(s.destCidr, r.destCidr) && protoCobre(s.protocol, r.protocol) && portaCobre(s.destPort, r.destPort) && (!comSrc || portaCobre(s.srcPort, r.srcPort))) {\n        add(s.policy === r.policy ? 'media' : 'alta', onde + ' #' + i, 'Regra \"' + r.comment + '\" nunca é avaliada: a regra #' + j + ' \"' + s.comment + '\" (' + s.policy + ') acima já cobre o mesmo tráfego' + (s.policy !== r.policy ? ' com ação OPOSTA' : '') + '.', s.policy === r.policy ? 'Remover a regra redundante.' : 'Mover a regra para cima da #' + j + ' ou corrigir uma delas.');\n        break;\n      }\n    }\n  });\n  if (def && def.policy === 'allow' && sd.every(r => r.policy === 'allow') && sd.length) add('info', onde, 'Só há regras allow e a regra padrão também é allow: as regras não restringem nada.', 'Verificar se faltam regras deny (ex.: isolamento entre VLANs).');\n};\nconst expoe = (onde, ips, desc) => { if ((ips || []).some(ehAny)) add('alta', onde, desc + ' aberto para qualquer IP da internet.', 'Restringir allowedIps aos IPs de origem conhecidos.'); };\npedidos.forEach((p, i) => {\n  if (p.secao === 'ssids') return;\n  const d = pj(res[i] && res[i].raw);\n  const k = p.secao;\n  if (d && d.erro) { out.secoes[k] = { erro: d.erro }; return; }\n  const rules = (d && d.rules) || (Array.isArray(d) ? d : []);\n  if (k === 'vlans') { out.secoes.vlans = (Array.isArray(d) ? d : []).map(v => ({ id: v.id, nome: v.name, subnet: v.subnet })); return; }\n  out.secoes[k] = { unidade: p.unidade, regras: rules.map((r, idx) => Object.assign({ indice: r.comment === 'Default rule' ? 'padrão (não editável)' : idx }, r)) };\n  if (k === 'l3_mx' || k === 'vpn_org' || k === 'entrada_mx') l3Audit(k === 'vpn_org' ? 'AutoVPN org' : k + ' ' + p.unidade, rules, true);\n  if (k === 'entrada_mx') rules.filter(r => r.comment !== 'Default rule' && r.policy === 'allow' && ehAny(r.srcCidr)).forEach(r => add('alta', 'entrada_mx ' + p.unidade, 'Entrada \"' + r.comment + '\" aceita qualquer origem.', 'Restringir srcCidr.'));\n  if (k === 'port_forwarding') rules.forEach((r, idx) => { expoe('port_forwarding ' + p.unidade + ' #' + idx, r.allowedIps, '\"' + r.name + '\" (' + r.protocol + ' ' + r.publicPort + ' → ' + r.lanIp + ')'); if (RISCO.includes(String(r.publicPort))) add('alta', 'port_forwarding ' + p.unidade + ' #' + idx, 'Porta ' + r.publicPort + ' exposta (serviço sensível).', 'Usar VPN (Client VPN/AnyConnect) em vez de expor a porta.'); });\n  if (k === 'nat_1to1') rules.forEach((r, idx) => (r.allowedInbound || []).forEach(x => expoe('nat_1to1 ' + p.unidade + ' #' + idx, x.allowedIps, '\"' + r.name + '\" ' + x.protocol + ' ' + (x.destinationPorts || []).join(','))));\n  if (k === 'l7_mx' && !rules.length) add('info', 'l7_mx ' + p.unidade, 'Nenhuma regra de firewall L7.', 'Avaliar bloqueio de categorias de risco (ex.: P2P, anonimizadores) conforme política.');\n});\nsp.forEach((p, i) => {\n  if (p.secao === 'nada') return;\n  const d = pj(sr[i] && sr[i].raw);\n  const chave = 'ssid_' + p.ssid + '_' + (p.secao === 'l3_ssid' ? 'l3' : 'l7');\n  if (d && d.erro) { out.secoes[chave] = { erro: d.erro }; return; }\n  const rules = (d && d.rules) || [];\n  out.secoes[chave] = { ssid: p.ssid, nome: p.ssid_nome, allowLanAccess: d && d.allowLanAccess, regras: rules.map((r, idx) => Object.assign({ indice: (r.comment === 'Default rule' || r.destCidr === 'Local LAN') ? 'fixa (não editável aqui)' : idx }, r)) };\n  if (p.secao === 'l3_ssid') {\n    if (/guest|visit|convid|public/i.test(String(p.ssid_nome)) && d && d.allowLanAccess !== false) add('alta', 'SSID ' + p.ssid + ' \"' + p.ssid_nome + '\"', 'SSID de visitantes com acesso à LAN liberado.', 'Desativar \"Wireless clients accessing LAN\" (manual no Dashboard) ou adicionar deny para as subnets internas.');\n    l3Audit('SSID ' + p.ssid + ' \"' + p.ssid_nome + '\"', rules.filter(r => r.destCidr !== 'Local LAN'), false);\n  }\n});\nconst ordem = { alta: 0, media: 1, baixa: 2, info: 3 };\nout.achados.sort((a, b) => ordem[a.severidade] - ordem[b.severidade]);\nout.resumo = { alta: out.achados.filter(a => a.severidade === 'alta').length, media: out.achados.filter(a => a.severidade === 'media').length, baixa: out.achados.filter(a => a.severidade === 'baixa').length, info: out.achados.filter(a => a.severidade === 'info').length };\nout.observacao = 'Índices numéricos são os usados em solicitar_mudanca_uplink (alterar/remover). Regras padrão e \"Wireless clients accessing LAN\" não são editáveis por regra. Achados são heurísticos: confirme antes de propor mudança.';\nreturn [{ json: out }];"
+      }
+    }
+  ],
+  "connections": {
+    "Recebe consulta de firewall": {
+      "main": [
+        [
+          {
+            "node": "Lista redes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista redes": {
+      "main": [
+        [
+          {
+            "node": "Monta leituras",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta leituras": {
+      "main": [
+        [
+          {
+            "node": "Lê seção",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê seção": {
+      "main": [
+        [
+          {
+            "node": "Expande SSIDs habilitados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expande SSIDs habilitados": {
+      "main": [
+        [
+          {
+            "node": "Lê firewall dos SSIDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê firewall dos SSIDs": {
+      "main": [
+        [
+          {
+            "node": "Organiza e audita",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

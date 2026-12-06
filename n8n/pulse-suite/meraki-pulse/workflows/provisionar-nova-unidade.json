@@ -1,0 +1,2313 @@
+{
+  "name": "Meraki Pulse | Provisionar nova unidade",
+  "nodes": [
+    {
+      "id": "7afdadf1-74b7-478c-b9c5-4c83f692458a",
+      "name": "Recebe pedido do agente",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "unidade_nome",
+              "type": "string"
+            },
+            {
+              "name": "sigla",
+              "type": "string"
+            },
+            {
+              "name": "dispositivos",
+              "type": "number"
+            },
+            {
+              "name": "modelo",
+              "type": "string"
+            },
+            {
+              "name": "bloco",
+              "type": "string"
+            },
+            {
+              "name": "motivo",
+              "type": "string"
+            },
+            {
+              "name": "vlans",
+              "type": "string"
+            },
+            {
+              "name": "vlans_novas",
+              "type": "string"
+            },
+            {
+              "name": "acao",
+              "type": "string"
+            },
+            {
+              "name": "solicitacao_id",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d58434a6-7592-4b5d-a9cc-e173d86714d4",
+      "name": "Define tamanho",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Define o tamanho do bloco pela quantidade de dispositivos.\n// Regra: folga de pelo menos 2x e nenhuma VLAN menor que /27 depois do redimensionamento do modelo (/22).\n//   até 15 dispositivos  -> /24\n//   até 120 dispositivos -> /23\n//   acima disso          -> /22 (padrão das unidades grandes)\n// Se o agente informar um bloco (ex.: <CIDR>), o prefixo dele prevalece.\nconst e = $('Recebe pedido do agente').first().json;\nconst disp = Math.max(Number(e.dispositivos) || 30, 1);\nconst m = String(e.bloco || '').match(/\\/(\\d{1,2})$/);\nconst prefixo = m ? Number(m[1]) : (disp <= 15 ? 24 : disp <= 120 ? 23 : 22);\nreturn [{ json: { prefixo, dispositivos: disp } }];"
+      }
+    },
+    {
+      "id": "2f789342-ad6f-4095-9a1b-23f2a7952c7b",
+      "name": "Inventário: próximo bloco",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tipo_consulta": "proximo_bloco",
+            "unidade": "",
+            "prefixo": "={{ $json.prefixo }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tipo_consulta",
+              "displayName": "tipo_consulta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "prefixo",
+              "displayName": "prefixo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "71bd288c-d53c-4b0b-b3ee-e0a40ee4ebf9",
+      "name": "Inventário: unidade modelo",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tipo_consulta": "enderecamento",
+            "unidade": "={{ $('Recebe pedido do agente').first().json.modelo || String($('Inventário: próximo bloco').first().json.padrao.unidade_modelo || '').replace(/ \\(.*$/, '') }}",
+            "prefixo": "={{ 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tipo_consulta",
+              "displayName": "tipo_consulta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "prefixo",
+              "displayName": "prefixo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "278747ff-1a5e-48a0-957c-0e56df4c2d4d",
+      "name": "Redes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {},
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "f85435b3-1a8b-4665-867e-8f02a291322e",
+      "name": "Planeja",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// ======================================================================\n// Planeja a nova unidade: clone da unidade modelo + VLANs redimensionadas para o bloco novo\n// ======================================================================\nconst e = $('Recebe pedido do agente').first().json;\nconst blocoInfo = $('Inventário: próximo bloco').first().json || {};\nconst modInfo = $('Inventário: unidade modelo').first().json || {};\nconst redes = $('Redes').all().map(i => i.json);\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst falha = (m) => [{ json: { ok: false, mensagem: m } }];\n\n// ---------- Correção de uma unidade já criada (acao = corrigir): reaplica o plano na network existente ----------\nif (['corrigir', 'diagnosticar'].includes(String(e.acao || '').toLowerCase())) {\n  // Acha o pedido da unidade: pelo PRV informado ou, se o PRV não existir, pelo nome da unidade (pedido de criação mais recente com network criada)\n  const rows = $('Pedido anterior').all().map(i => i.json).filter(r => r && r.solicitacao_id);\n  const semReaplicar = r => { try { return !JSON.parse(r.plano_json || '{}').reaplicar_network_id; } catch (x) { return true; } };\n  const ant = rows.find(r => r.solicitacao_id === e.solicitacao_id)\n    || rows.filter(r => r.network_id_criada && semReaplicar(r)).sort((a, b) => String(b.solicitado_em).localeCompare(String(a.solicitado_em)))[0]\n    || rows.filter(r => r.network_id_criada).sort((a, b) => String(b.solicitado_em).localeCompare(String(a.solicitado_em)))[0]\n    || {};\n  if (!ant.solicitacao_id) return falha('Não achei pedido de criação para ' + (e.unidade_nome || e.solicitacao_id || '(vazio)') + '. Use o nome exato da network (ex.: \"<UNIDADE>\") ou o PRV-... da criação; não invente número de pedido.');\n  if (!ant.network_id_criada) return falha('O pedido ' + ant.solicitacao_id + ' não tem network criada (status ' + ant.status + '). Só dá para corrigir uma unidade que foi criada.');\n  if (!redes.some(r => r.id === ant.network_id_criada)) return falha('A network do pedido ' + ant.solicitacao_id + ' não existe mais no Meraki.');\n  const pl0 = JSON.parse(ant.plano_json);\n  const agoraC = $now.setZone('America/Sao_Paulo');\n  const planoC = Object.assign({}, pl0, { reaplicar_network_id: ant.network_id_criada, pedido_original: ant.solicitacao_id });\n  return [{ json: { ok: true, solicitacao_id: 'PRV-' + agoraC.toFormat('yyyyMMddHHmmss'), status: 'pendente', unidade: pl0.unidade, sigla: pl0.sigla, modelo: pl0.modelo, modelo_network_id: pl0.modelo_network_id, bloco: pl0.bloco, plano_json: JSON.stringify(planoC), motivo: String(e.motivo || ('Corrigir a configuração da unidade criada no pedido ' + ant.solicitacao_id)), seriais: '', solicitado_em: agoraC.toISO(), expira_em: agoraC.plus({ hours: 24 }).toISO(), decidido_em: '', network_id_criada: '', resultado: '' } }];\n}\nconst ip2n = (s) => String(s).split('.').reduce((a, o) => a * 256 + Number(o), 0);\nconst n2ip = (n) => [24, 16, 8, 0].map(b => Math.floor(n / 2 ** b) % 256).join('.');\nconst cidr = (c) => { const m = String(c || '').trim().match(/^(\\d+\\.\\d+\\.\\d+\\.\\d+)\\/(\\d+)$/); if (!m) return null; const p = +m[2], t = 2 ** (32 - p), ini = Math.floor(ip2n(m[1]) / t) * t; return { cidr: n2ip(ini) + '/' + p, ini, fim: ini + t - 1, prefixo: p }; };\n\nconst nome = String(e.unidade_nome || '').trim();\nif (!nome) return falha('Informe unidade_nome no padrão das redes (ex.: \"<UNIDADE>\").');\nif (redes.some(r => norm(r.name) === norm(nome))) return falha('Já existe uma network chamada \"' + nome + '\" na organização. Nada foi criado.');\nconst sigla = String(e.sigla || '').toUpperCase().replace(/[^A-Z0-9]/g, '');\nif (sigla.length < 3 || sigla.length > 4) return falha('Informe a sigla da unidade com 3 letras (ex.: BRU para <UNIDADE>).');\n\n// Unidade modelo\nconst nomeModelo = String(e.modelo || String((blocoInfo.padrao || {}).unidade_modelo || '').replace(/ \\(.*$/, '')).trim();\nif (/cloud|equinix|vmx/i.test(nomeModelo)) return falha('\"' + nomeModelo + '\" é um hub de nuvem/datacenter (vMX), não uma unidade. Escolha uma unidade física como modelo.');\nconst grupos = Array.isArray(modInfo.vlans) ? modInfo.vlans : [];\nconst grupo = grupos.find(g => norm(g.rede) === norm(nomeModelo)) || grupos[0];\nconst redeModelo = grupo ? redes.find(r => r.name === grupo.rede) : null;\nif (!grupo || !redeModelo) return falha('Não encontrei a unidade modelo \"' + nomeModelo + '\". Informe o nome exato de uma unidade existente em modelo.');\nconst vlansModelo = (grupo.vlans || []).map(v => Object.assign({}, v, { c: cidr(v.subnet) })).filter(v => v.c);\nif (!vlansModelo.length) return falha('A unidade modelo ' + grupo.rede + ' não tem VLANs legíveis (VLANs desativadas?). Escolha outra unidade modelo.');\n\n// Bloco da nova unidade (sempre um bloco validado pela consulta de endereçamento)\nconst validos = [blocoInfo.bloco_sugerido].concat(blocoInfo.alternativas || []).filter(x => cidr(x));\nconst blocoTxt = String(e.bloco || validos[0] || '').trim();\nif (!cidr(blocoTxt)) return falha('Não há bloco livre validado no padrão de endereçamento. Detalhe: ' + JSON.stringify(blocoInfo.bloco_sugerido || ''));\nif (e.bloco && !validos.includes(blocoTxt)) return falha('O bloco ' + blocoTxt + ' não foi validado como livre. Use um destes: ' + validos.join(', ') + '.');\nconst novo = cidr(blocoTxt);\n\n// Redimensiona: mesma estrutura do modelo, sub-redes proporcionais ao bloco novo\nconst iniM = Math.min(...vlansModelo.map(v => v.c.ini)), fimM = Math.max(...vlansModelo.map(v => v.c.fim));\nlet pM = 32; while (pM > 8) { const t = 2 ** (32 - pM), b = Math.floor(iniM / t) * t; if (b + t - 1 >= fimM) break; pM--; }\nconst tM = 2 ** (32 - pM), baseM = Math.floor(iniM / tM) * tM;\nconst shift = novo.prefixo - pM;\nconst vlans = [];\nfor (const v of vlansModelo.sort((a, b) => a.c.ini - b.c.ini)) {\n  const p = v.c.prefixo + shift;\n  if (p > 29) return falha('O bloco ' + novo.cidr + ' é pequeno para as ' + vlansModelo.length + ' VLANs do modelo ' + grupo.rede + ' (a VLAN ' + v.vlan + ' ficaria com menos de 6 IPs). Peça um bloco maior (ex.: prefixo ' + (novo.prefixo - 1) + ') ou outra unidade modelo.');\n  const off = v.c.ini - baseM;\n  const ini = novo.ini + (shift >= 0 ? Math.floor(off / 2 ** shift) : off * 2 ** (-shift));\n  const tam = 2 ** (32 - p);\n  const gwOff = v.gateway ? Math.max(1, Math.min(ip2n(v.gateway) - v.c.ini, tam - 2)) : 1;\n  vlans.push({ vlan: v.vlan, nome: v.nome, subnet: n2ip(ini) + '/' + p, gateway: n2ip(ini + gwOff), ips_utilizaveis: tam - 2, subnet_modelo: v.subnet, dhcp: v.dhcp || '' });\n}\n// Seleção do solicitante: só as VLANs pedidas (vlans) + VLANs que não existem no modelo (vlans_novas)\nconst pedidas = String(e.vlans || '').split(/[,;]+/).map(s => s.trim()).filter(Boolean);\nconst achar = (p) => vlans.find(v => String(v.vlan) === p || norm(v.nome) === norm(p));\nconst faltando = pedidas.filter(p => !achar(p));\nif (faltando.length) return falha('Estas VLANs não existem na unidade modelo ' + grupo.rede + ': ' + faltando.join(', ') + '. VLANs disponíveis: ' + vlans.map(v => v.nome + ' (' + v.vlan + ')').join(', ') + '. Para uma VLAN que não existe no modelo, use vlans_novas.');\nconst manter = pedidas.length ? vlans.filter(v => pedidas.some(p => achar(p) === v)) : vlans.slice();\nconst vlansRemovidas = vlans.filter(v => !manter.includes(v)).map(v => ({ vlan: v.vlan, nome: v.nome, subnet_modelo: v.subnet_modelo }));\nconst novas = [];\nfor (const t of String(e.vlans_novas || '').split(';').map(s => s.trim()).filter(Boolean)) {\n  const [idTxt, nomeN, tamTxt] = t.split(':').map(s => (s || '').trim());\n  const idN = Number(idTxt);\n  if (!Number.isInteger(idN) || idN < 2 || idN > 4094) return falha('VLAN nova \"' + t + '\": ID inválido (use 2 a 4094). Formato: id:nome:/prefixo ou id:nome:quantidade_de_dispositivos.');\n  if (vlans.some(v => Number(v.vlan) === idN) || novas.some(v => v.vlan === idN)) return falha('VLAN nova ' + idN + ': esse ID já existe na unidade modelo ou está repetido. Escolha outro ID.');\n  if (!nomeN) return falha('VLAN nova ' + idN + ': informe o nome.');\n  let pN;\n  const mP = String(tamTxt || '').match(/^\\/(\\d{2})$/);\n  if (mP) pN = Number(mP[1]);\n  else { const qtd = Math.max(Number(tamTxt) || 10, 1); pN = 29; while (pN > 22 && (2 ** (32 - pN) - 2) < qtd * 2) pN--; }\n  if (pN < 22 || pN > 29) return falha('VLAN nova ' + idN + ': tamanho fora do permitido (/22 a /29).');\n  novas.push({ vlan: idN, nome: nomeN, p: pN });\n}\nif (!manter.length && !novas.length) return falha('Nenhuma VLAN ficaria na unidade. Informe ao menos uma VLAN.');\nlet vlansFinais = vlans;\nif (pedidas.length || novas.length) {\n  // Reorganiza as VLANs escolhidas no bloco, das maiores para as menores e sem buracos (a sobra fica livre no fim do bloco)\n  const itens = manter.map(v => { const c = cidr(v.subnet); return { v, p: c.prefixo, gwOff: ip2n(v.gateway) - c.ini }; })\n    .concat(novas.map(n => ({ v: { vlan: n.vlan, nome: n.nome, subnet_modelo: '', dhcp: 'DHCP do MX', nova: true }, p: n.p, gwOff: 1 })));\n  itens.sort((a, b) => a.p - b.p || Number(a.v.vlan) - Number(b.v.vlan));\n  let pos = novo.ini; vlansFinais = [];\n  for (const it of itens) {\n    const tam = 2 ** (32 - it.p); pos = Math.ceil(pos / tam) * tam;\n    if (pos + tam - 1 > novo.fim) return falha('As VLANs escolhidas não cabem no bloco ' + novo.cidr + '. Peça um bloco maior (prefixo ' + (novo.prefixo - 1) + ') ou VLANs menores.');\n    vlansFinais.push(Object.assign({}, it.v, { subnet: n2ip(pos) + '/' + it.p, gateway: n2ip(pos + Math.min(Math.max(it.gwOff, 1), tam - 2)), ips_utilizaveis: tam - 2 }));\n    pos += tam;\n  }\n}\n// Sanidade: dentro do bloco e sem sobreposição\nfor (const v of vlansFinais) { const c = cidr(v.subnet); if (c.ini < novo.ini || c.fim > novo.fim) return falha('Erro de cálculo: a VLAN ' + v.vlan + ' saiu do bloco. Nada foi criado.'); }\nfor (let i = 0; i < vlansFinais.length; i++) for (let j = i + 1; j < vlansFinais.length; j++) { const a = cidr(vlansFinais[i].subnet), b = cidr(vlansFinais[j].subnet); if (a.ini <= b.fim && b.ini <= a.fim) return falha('Erro de cálculo: VLANs ' + vlansFinais[i].vlan + ' e ' + vlansFinais[j].vlan + ' se sobrepõem. Nada foi criado.'); }\n\n// Nome do MX pela convenção\nconst conv = String((blocoInfo.padrao || {}).convencao_nome_mx || '');\nconst suf = (conv.match(/\\+ ([A-Z]{3}) \\+/) || [])[1] || 'FRW';\nconst nomeMx = sigla + suf + '001';\n// Seriais funcionam como senha: não passam pelo chat. A associação é feita pelo link seguro (Meraki | Associar equipamentos).\nconst seriais = [];\nconst invalidos = seriais.filter(s => !/^Q[A-Z0-9]{3}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(s));\nif (invalidos.length) return falha('Seriais inválidos: ' + invalidos.join(', ') + ' (formato Qxxx-xxxx-xxxx).');\n\nconst agora = $now.setZone('America/Sao_Paulo');\nconst id = 'PRV-' + agora.toFormat('yyyyMMddHHmmss');\nconst plano = { unidade: nome, sigla, nome_mx: nomeMx, modelo: grupo.rede, modelo_network_id: redeModelo.id, productTypes: redeModelo.productTypes, timeZone: redeModelo.timeZone || 'America/Sao_Paulo', bloco: novo.cidr, prefixo_modelo: pM, dispositivos: Number(e.dispositivos) || null, vlans: vlansFinais, vlans_removidas: vlansRemovidas, seriais };\nreturn [{ json: {\n  ok: true, solicitacao_id: id, status: 'pendente', unidade: nome, sigla, modelo: grupo.rede, modelo_network_id: redeModelo.id, bloco: novo.cidr,\n  plano_json: JSON.stringify(plano), motivo: String(e.motivo || ''), seriais: seriais.join(', '),\n  solicitado_em: agora.toISO(), expira_em: agora.plus({ hours: 24 }).toISO(), decidido_em: '', network_id_criada: '', resultado: ''\n} }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "a9e35717-74ae-4eaf-868c-eda988a01ef3",
+      "name": "Plano válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "15fb6005-8687-4c54-9268-59d57855f01d",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "69c91b4c-9d12-4fdc-b80f-435d426c35fd",
+      "name": "Substitui pedidos pendentes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        -100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_provisionamentos"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "unidade",
+              "condition": "eq",
+              "keyValue": "={{ $('Planeja').first().json.unidade }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "substituida",
+            "resultado": "=Substituído por {{ $('Planeja').first().json.solicitacao_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "3a82ee41-1cb8-4eb3-9f83-c0730169dde8",
+      "name": "Registra pedido pendente",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        -100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_provisionamentos"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "solicitacao_id": "={{ $('Planeja').first().json.solicitacao_id }}",
+            "status": "={{ $('Planeja').first().json.status }}",
+            "unidade": "={{ $('Planeja').first().json.unidade }}",
+            "sigla": "={{ $('Planeja').first().json.sigla }}",
+            "modelo": "={{ $('Planeja').first().json.modelo }}",
+            "modelo_network_id": "={{ $('Planeja').first().json.modelo_network_id }}",
+            "bloco": "={{ $('Planeja').first().json.bloco }}",
+            "plano_json": "={{ $('Resume o que será clonado').first().json.plano_json }}",
+            "motivo": "={{ $('Planeja').first().json.motivo }}",
+            "seriais": "={{ $('Planeja').first().json.seriais }}",
+            "solicitado_em": "={{ $('Planeja').first().json.solicitado_em }}",
+            "expira_em": "={{ $('Planeja').first().json.expira_em }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "solicitacao_id",
+              "displayName": "solicitacao_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sigla",
+              "displayName": "sigla",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "modelo",
+              "displayName": "modelo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "modelo_network_id",
+              "displayName": "modelo_network_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bloco",
+              "displayName": "bloco",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "plano_json",
+              "displayName": "plano_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seriais",
+              "displayName": "seriais",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "solicitado_em",
+              "displayName": "solicitado_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expira_em",
+              "displayName": "expira_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ce08664a-a23f-4daa-acf5-d35d98a2c410",
+      "name": "Monta e-mail de aprovação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Assinatura dos links de aprovação (HMAC-SHA256): cada aprovador tem um link próprio ----------\nconst SEGREDO_LINKS = '<ID>';\nconst assinar = (() => {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const utf8 = s => Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));\n  const sha = (bytes) => {\n    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n    const m = bytes.slice(); const len = m.length * 8; m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n    for (let i = 7; i >= 0; i--) m.push(Math.floor(len / 2 ** (8 * i)) & 0xff);\n    const r = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n    for (let o = 0; o < m.length; o += 64) {\n      for (let t = 0; t < 16; t++) W[t] = (m[o + 4 * t] << 24) | (m[o + 4 * t + 1] << 16) | (m[o + 4 * t + 2] << 8) | m[o + 4 * t + 3];\n      for (let t = 16; t < 64; t++) { const s0 = r(W[t - 15], 7) ^ r(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = r(W[t - 2], 17) ^ r(W[t - 2], 19) ^ (W[t - 2] >>> 10); W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0; }\n      let [a, b, c, d, e, f, g, h] = H;\n      for (let t = 0; t < 64; t++) { const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[t] + W[t]) | 0, S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0; }\n      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n    }\n    const out = []; H.forEach(x => { for (let i = 3; i >= 0; i--) out.push((x >>> (8 * i)) & 0xff); }); return out;\n  };\n  const hmac = (key, msg) => { let k = utf8(key); if (k.length > 64) k = sha(k); while (k.length < 64) k.push(0); const ip = k.map(b => b ^ 0x36), op = k.map(b => b ^ 0x5c); return sha(op.concat(sha(ip.concat(utf8(msg))))); };\n  return (id, papel) => hmac(SEGREDO_LINKS, String(id) + '|' + papel).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);\n})();\n// E-mail de aprovação da nova unidade (linguagem simples)\nconst r = $('Planeja').first().json;\nconst pl = JSON.parse($('Resume o que será clonado').first().json.plano_json);\nconst REMETENTE = '<EMAIL>';\nconst NOME = 'Automação Infra';\nconst APROVADOR = '<EMAIL>';\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/\\n/g, '<br>');\nconst blocoDiagnostico = (dg) => {\n  const e = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const td = 'padding:6px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top';\n  const sec = (titulo, cor, linhas, qtd) => linhas.length ? '<p style=\"margin:12px 0 4px;font-weight:bold;color:' + cor + '\">' + titulo + ' (' + qtd + ')</p>' + linhas.join('') : '';\n  const tab = (rows, cols) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:0 0 6px\">' + rows.map(r => '<tr>' + cols.map(c => '<td style=\"' + td + '\">' + e(r[c]) + '</td>').join('') + '</tr>').join('') + '</table>';\n  return '<h3 style=\"font-size:15px;margin:16px 0 6px\">Diagnóstico da rede ' + e(dg.rede) + ' (hoje x como vai ficar)</h3>'\n    + '<p style=\"margin:4px 0;font-size:13px\">Equipamentos: ' + e(dg.equipamentos) + '</p>'\n    + sec('Será alterado', '#b45309', dg.sera_alterado.length ? [tab(dg.sera_alterado.map(x => ({ a: x.item, b: 'Hoje: ' + x.hoje, c: 'Vai ficar: ' + x.vai_ficar })), ['a', 'b', 'c'])] : [], dg.sera_alterado.length)\n    + sec('Será criado', '#1d4ed8', dg.sera_criado.length ? [tab(dg.sera_criado.map(x => ({ a: x.item, b: x.detalhe })), ['a', 'b'])] : [], dg.sera_criado.length)\n    + sec('Será removido', '#b00020', dg.sera_removido.length ? [tab(dg.sera_removido.map(x => ({ a: x.item, b: x.motivo })), ['a', 'b'])] : [], dg.sera_removido.length)\n    + sec('Já está certo (não muda)', '#15803d', dg.ja_esta_certo.length ? ['<ul style=\"margin:4px 0 8px 18px;padding:0;font-size:13px\">' + dg.ja_esta_certo.map(x => '<li>' + e(x) + '</li>').join('') + '</ul>'] : [], dg.ja_esta_certo.length)\n    + (dg.observacoes || []).map(o => '<p style=\"margin:4px 0;font-size:13px;color:#555\">' + e(o) + '</p>').join('');\n};\nconst blocoClonado = (c) => {\n  const e = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const li = (t) => '<li style=\"margin:2px 0\">' + t + '</li>';\n  const wifi = (c.wifi || []).length ? (c.wifi || []).map(w => li('<b>' + e(w.nome) + '</b> — ' + (w.ativo ? 'ligada' : 'desligada') + (w.vlan ? ', VLAN ' + e(w.vlan) : '') + (w.seguranca ? ', ' + e(w.seguranca) : '') + (w.fica ? '' : ' <span style=\"color:#b00020\">→ será DESLIGADA (a VLAN dela não será mantida)</span>'))).join('') : li('nenhuma');\n  return '<h3 style=\"font-size:15px;margin:16px 0 6px\">O que será copiado da unidade modelo</h3>'\n    + '<p style=\"margin:4px 0\"><b>Redes Wi-Fi</b></p><ul style=\"margin:4px 0 8px 18px;padding:0\">' + wifi + '</ul>'\n    + '<ul style=\"margin:4px 0 8px 18px;padding:0\">'\n    + li('Firewall: ' + e(c.firewall_l3) + ' regra(s) L3 e ' + e(c.firewall_l7) + ' regra(s) L7')\n    + li('Traffic shaping: ' + e(c.shaping) + ' regra(s)')\n    + li('SD-WAN: ' + e(c.sdwan))\n    + li('Segurança: filtro de conteúdo com ' + e(c.filtro_categorias) + ' categoria(s) bloqueada(s); IDS/IPS ' + e(c.ids) + '; AMP ' + e(c.amp))\n    + li('Group policies: ' + e((c.group_policies || []).join(', ') || 'nenhuma'))\n    + li('Port forwarding / NAT 1:1: ' + e(c.port_forwarding) + ' / ' + e(c.nat) + ' (IPs ajustados para as faixas novas)')\n    + li('VPN: spoke nos mesmos ' + e(c.hubs) + ' hub(s) da unidade modelo')\n    + '</ul>'\n    + '<p style=\"margin:4px 0\"><b>Não será copiado</b></p><ul style=\"margin:4px 0 8px 18px;padding:0\">' + ((c.removidas || []).length ? c.removidas.map(r => li(e(r))).join('') : li('nada')) + '</ul>';\n};\nconst tabelaVlans = (vlans) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:8px 0\"><tr style=\"background:#00223F;color:#fff\"><th style=\"padding:7px;text-align:left\">Rede (VLAN)</th><th style=\"padding:7px;text-align:left\">Faixa de IPs</th><th style=\"padding:7px;text-align:left\">Gateway</th><th style=\"padding:7px;text-align:right\">IPs</th></tr>' + vlans.map(v => '<tr><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.nome) + ' (' + esc(v.vlan) + ')' + (v.nova ? ' · <b style=\"color:#0A82E0\">nova</b>' : '') + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.subnet) + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.gateway) + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb;text-align:right\">' + esc(v.ips_utilizaveis) + '</td></tr>').join('') + '</table>';\nconst resumoPlano = (pl, motivo) => '<div style=\"font-size:15px;margin-bottom:10px\">Unidade: <b>' + esc(pl.unidade) + '</b> · Bloco: <b>' + esc(pl.bloco) + '</b> · Equipamento principal (MX): <b>' + esc(pl.nome_mx) + '</b></div>'\n  + (motivo ? '<div style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:12px 14px;margin:10px 0;font-size:14px\"><b>Por que:</b> ' + esc(motivo) + '</div>' : '')\n  + '<p><b>O que vai acontecer:</b></p><ol style=\"font-size:14px\">' + (pl.reaplicar_network_id ? '<li><b>Não cria rede nova:</b> corrige a network <b>' + esc(pl.unidade) + '</b> que já existe (pedido ' + esc(pl.pedido_original || '') + '), aplicando de novo só o que estiver diferente do plano.</li>' : '<li>Criar a rede <b>' + esc(pl.unidade) + '</b> copiando todas as configurações da unidade <b>' + esc(pl.modelo) + '</b> (firewall, prioridade de tráfego, Wi-Fi, segurança).</li>') + '<li>Regras que apontam para IPs da unidade modelo (preferências de WAN, port forwarding, NAT, rotas e firewall) são ajustadas para as faixas novas; regras de host específico do modelo são removidas e listadas no retorno.</li><li>Trocar as faixas de IP copiadas pelas faixas da nova unidade (tabela abaixo) e apagar as reservas de IP que eram da unidade modelo.</li>' + ((pl.vlans_removidas || []).length ? '<li>Não manter as VLANs que a unidade não precisa (removidas da cópia): <b>' + esc(pl.vlans_removidas.map(v => v.nome + ' (' + v.vlan + ')').join(', ')) + '</b>. As redes Wi-Fi ligadas a elas ficam desligadas.</li>' : '') + ((pl.vlans || []).some(v => v.nova) ? '<li>Criar as VLANs novas: <b>' + esc(pl.vlans.filter(v => v.nova).map(v => v.nome + ' (' + v.vlan + ')').join(', ')) + '</b>.</li>' : '') + '<li>Ligar a VPN da unidade com os mesmos hubs e as mesmas redes compartilhadas da unidade modelo.</li>' + (pl.seriais && pl.seriais.length ? '<li>Adicionar os equipamentos ' + esc(pl.seriais.join(', ')) + ' à nova rede.</li>' : '<li>Os equipamentos serão adicionados depois, por um link seguro enviado por e-mail (o número de série não passa pelo chat).</li>') + '</ol>'\n  + tabelaVlans(pl.vlans) + (pl.diagnostico ? blocoDiagnostico(pl.diagnostico) : (pl.clonado ? blocoClonado(pl.clonado) : ''))\n  + '<table style=\"border-collapse:collapse;width:100%;font-size:14px;margin:8px 0\"><tr><td style=\"padding:8px 12px;background:#f5f8fc;width:32%;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Impacto nas outras unidades</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Nenhum. É uma rede nova; a unidade modelo não é alterada.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Riscos</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Regras de firewall ou rotas copiadas que citam IPs da unidade modelo precisam ser revisadas (o resultado lista quais).</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Como desfazer</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Excluir a rede nova no Dashboard (Network-wide › General › Delete network). Sem equipamentos ligados, não há impacto.</td></tr></table>';\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:Arial,sans-serif;max-width:720px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst BASE = \"<N8N_BASE_URL>\";\n\nconst venc = DateTime.fromISO(String(r.expira_em)).setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm');\nconst link = BASE + '?id=' + encodeURIComponent(r.solicitacao_id) + '&t=' + assinar(r.solicitacao_id, 'master');\nconst html = '<div style=\"font-family:Arial,sans-serif;max-width:720px;color:#1f2937;line-height:1.45\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\"\n  + '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px\">Pedido de aprovação · Nova unidade na rede Meraki</div>'\n  + '<h2 style=\"margin:4px 0 8px;color:#00223F;font-size:22px\">' + (pl.reaplicar_network_id ? 'Corrigir a unidade ' : 'Criar a nova unidade ') + esc(pl.unidade) + '</h2>'\n  + resumoPlano(pl, r.motivo)\n  + '<p style=\"font-size:13px\"><b>Segurança:</b> o pedido vale até <b>' + venc + '</b>. Na confirmação, o sistema confere de novo se o nome e o bloco continuam livres; se algo mudou, nada é criado.</p>'\n  + '<p style=\"margin:18px 0\"><a href=\"' + link + '&decisao=aprovado\" style=\"background:#188038;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block\">Aprovar</a>&nbsp;&nbsp;&nbsp;<a href=\"' + link + '&decisao=rejeitado\" style=\"background:#b3261e;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block\">Rejeitar</a></p>'\n  + '<p style=\"font-size:12px;color:#6b7280\">Aprovar abre uma página de confirmação: a rede só é criada depois que você clicar em Confirmar.</p>'\n  + '<hr style=\"border:0;border-top:1px solid #e5e7eb\"><p style=\"font-size:11px;color:#9ca3af\">Pedido ' + esc(r.solicitacao_id) + ' · clone de ' + esc(pl.modelo) + ' (' + esc(pl.modelo_network_id) + ') · bloco ' + esc(pl.bloco) + '</p></div>';\nconst b64 = t => Buffer.from(t, 'utf8').toString('base64');\nconst assunto = (pl.reaplicar_network_id ? '[Aprovação] Corrigir a unidade ' : '[Aprovação] Criar a nova unidade ') + pl.unidade + ' (' + pl.bloco + ') · ' + r.solicitacao_id;\n// Logo embutido no e-mail (inline, Content-ID): aparece mesmo quando o cliente bloqueia imagens externas\nconst LOGO_URL = '<URL>';\nconst LOGO_B64 = '<BASE64_BLOB>';\nconst BND = 'empresa_' + Date.now().toString(36);\nconst linhas76 = s => s.match(/.{1,76}/g).join('\\r\\n');\nconst mime = ['From: =?UTF-8?B?' + b64(NOME) + '?= <' + REMETENTE + '>', 'To: ' + APROVADOR, 'Reply-To: ' + REMETENTE, 'Subject: =?UTF-8?B?' + b64(assunto) + '?=', 'MIME-Version: 1.0', 'Content-Type: multipart/related; boundary=\"' + BND + '\"',\n  '',\n  '--' + BND,\n  'Content-Type: text/html; charset=UTF-8',\n  'Content-Transfer-Encoding: base64',\n  '',\n  linhas76(b64(html.split(LOGO_URL).join('cid:logo-<EMPRESA>'))),\n  '--' + BND,\n  'Content-Type: image/png; name=\"<EMPRESA>.png\"',\n  'Content-Transfer-Encoding: base64',\n  'Content-ID: <logo-<EMPRESA>>',\n  'Content-Disposition: inline; filename=\"<EMPRESA>.png\"',\n  '',\n  linhas76(LOGO_B64),\n  '--' + BND + '--',\n  ''].join('\\r\\n');\nconst raw = Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\nreturn [{ json: { fluxo: 'provisionar', solicitacao_id: r.solicitacao_id, assunto, link_master: link, html_aprovacao: html, assinatura_novo: assinar(r.solicitacao_id, 'novo'), raw } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ff06faf5-cbfd-4258-9fb8-c81ab052ceb9",
+      "name": "Envia e-mail ao aprovador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<URL>",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "a949b6a4-f7d0-40de-b0c7-87f3364c9469",
+      "name": "Resposta ao agente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// Resposta da tool ao agente: dados reais, para o agente repetir sem inventar\nconst r = $('Planeja').first().json;\nconst pl = JSON.parse($('Resume o que será clonado').first().json.plano_json);\nconst corr = !!pl.reaplicar_network_id;\nconst rem = (pl.vlans_removidas || []).map(v => v.nome + ' (' + v.vlan + ')');\nconst novas = pl.vlans.filter(v => v.nova).map(v => v.nome + ' (' + v.vlan + ') ' + v.subnet);\nconst vlans = pl.vlans.map(v => v.nome + ' ' + v.subnet + (v.nova ? ' [nova]' : '')).join('; ');\nconst enviado_para = '<APROVADOR> (1ª análise) e <APROVADOR> (aprovação final)';\nconst mensagem = corr\n  ? 'Pedido de CORREÇÃO da unidade ' + pl.unidade + ' (network já existente, criada no pedido ' + pl.pedido_original + ') enviado para aprovação por e-mail para ' + enviado_para + '. Não cria outra rede nem clona de novo: reaplica o plano original na mesma network, ajustando só o que está diferente (VLANs ' + vlans + '; AutoVPN como spoke só com as VLANs corretas; regras herdadas de ' + pl.modelo + ' com IP do modelo traduzidas ou removidas). O pedido ' + pl.pedido_original + ' continua como histórico. Nada é alterado antes de Aprovar e Confirmar. Pedido ' + r.solicitacao_id + ', válido por 24h.'\n  : 'Pedido de criação da unidade ' + pl.unidade + ' enviado para aprovação por e-mail para ' + enviado_para + '. Plano: clone de ' + pl.modelo + ', bloco ' + pl.bloco + ', MX ' + pl.nome_mx + ', ' + pl.vlans.length + ' VLANs (' + vlans + ')' + (rem.length ? '. VLANs do modelo que NÃO serão mantidas: ' + rem.join(', ') + ' (o Wi-Fi ligado a elas fica desligado)' : '') + (novas.length ? '. VLANs novas: ' + novas.join(', ') : '') + '. Nada foi criado ainda: a rede só é criada depois de Aprovar e Confirmar. Pedido ' + r.solicitacao_id + ', válido por 24h.';\nreturn [{ json: { status: 'pendente', tipo: corr ? 'correcao' : 'criacao', solicitacao_id: r.solicitacao_id, pedido_original: pl.pedido_original || null, enviado_para, mensagem, diagnostico: corr ? $('Resume o que será clonado').first().json.texto_diagnostico : null, o_que_sera_copiado: corr ? null : $('Resume o que será clonado').first().json.texto, instrucao_ao_agente: 'Repita para o usuário exatamente os dados acima (destinatários, números de pedido e o que será feito). Não invente e-mails, causas nem etapas.' } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "c03a883f-a77b-417e-8070-67cde5756f3f",
+      "name": "Resposta de recusa",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        120
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { status: 'recusado', mensagem: $('Planeja').first().json.mensagem } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ccf7a003-d006-412a-aa6d-7b291578eddf",
+      "name": "Recebe decisão",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "meraki-provisionar",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "972eb9ab-b543-4e3e-8178-ae4001009f60",
+      "name": "Busca pedido (link)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_provisionamentos"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.query.id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f494ad50-0fbf-4ea4-a3cd-b13759e7fc69",
+      "name": "Monta página de decisão",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        400
+      ],
+      "parameters": {
+        "jsCode": "const __T = (() => { for (const n of ['Recebe confirmação', 'Recebe decisão', 'Recebe decisão do aprovador']) { try { const j = $(n).first().json; const v = (j.body && j.body.t) || (j.query && j.query.t); if (v) return String(v).replace(/[^a-f0-9]/gi, ''); } catch (e) {} } return ''; })();\n// ---------- Assinatura dos links de aprovação (HMAC-SHA256): cada aprovador tem um link próprio ----------\nconst SEGREDO_LINKS = '<ID>';\nconst assinar = (() => {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const utf8 = s => Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));\n  const sha = (bytes) => {\n    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n    const m = bytes.slice(); const len = m.length * 8; m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n    for (let i = 7; i >= 0; i--) m.push(Math.floor(len / 2 ** (8 * i)) & 0xff);\n    const r = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n    for (let o = 0; o < m.length; o += 64) {\n      for (let t = 0; t < 16; t++) W[t] = (m[o + 4 * t] << 24) | (m[o + 4 * t + 1] << 16) | (m[o + 4 * t + 2] << 8) | m[o + 4 * t + 3];\n      for (let t = 16; t < 64; t++) { const s0 = r(W[t - 15], 7) ^ r(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = r(W[t - 2], 17) ^ r(W[t - 2], 19) ^ (W[t - 2] >>> 10); W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0; }\n      let [a, b, c, d, e, f, g, h] = H;\n      for (let t = 0; t < 64; t++) { const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[t] + W[t]) | 0, S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0; }\n      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n    }\n    const out = []; H.forEach(x => { for (let i = 3; i >= 0; i--) out.push((x >>> (8 * i)) & 0xff); }); return out;\n  };\n  const hmac = (key, msg) => { let k = utf8(key); if (k.length > 64) k = sha(k); while (k.length < 64) k.push(0); const ip = k.map(b => b ^ 0x36), op = k.map(b => b ^ 0x5c); return sha(op.concat(sha(ip.concat(utf8(msg))))); };\n  return (id, papel) => hmac(SEGREDO_LINKS, String(id) + '|' + papel).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);\n})();\n// Página aberta pelo link do e-mail: mostra o plano e os botões Confirmar / Rejeitar\nconst q = $('Recebe decisão').first().json.query || {};\nconst row = $input.first().json || {};\n\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/\\n/g, '<br>');\nconst blocoDiagnostico = (dg) => {\n  const e = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const td = 'padding:6px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top';\n  const sec = (titulo, cor, linhas, qtd) => linhas.length ? '<p style=\"margin:12px 0 4px;font-weight:bold;color:' + cor + '\">' + titulo + ' (' + qtd + ')</p>' + linhas.join('') : '';\n  const tab = (rows, cols) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:0 0 6px\">' + rows.map(r => '<tr>' + cols.map(c => '<td style=\"' + td + '\">' + e(r[c]) + '</td>').join('') + '</tr>').join('') + '</table>';\n  return '<h3 style=\"font-size:15px;margin:16px 0 6px\">Diagnóstico da rede ' + e(dg.rede) + ' (hoje x como vai ficar)</h3>'\n    + '<p style=\"margin:4px 0;font-size:13px\">Equipamentos: ' + e(dg.equipamentos) + '</p>'\n    + sec('Será alterado', '#b45309', dg.sera_alterado.length ? [tab(dg.sera_alterado.map(x => ({ a: x.item, b: 'Hoje: ' + x.hoje, c: 'Vai ficar: ' + x.vai_ficar })), ['a', 'b', 'c'])] : [], dg.sera_alterado.length)\n    + sec('Será criado', '#1d4ed8', dg.sera_criado.length ? [tab(dg.sera_criado.map(x => ({ a: x.item, b: x.detalhe })), ['a', 'b'])] : [], dg.sera_criado.length)\n    + sec('Será removido', '#b00020', dg.sera_removido.length ? [tab(dg.sera_removido.map(x => ({ a: x.item, b: x.motivo })), ['a', 'b'])] : [], dg.sera_removido.length)\n    + sec('Já está certo (não muda)', '#15803d', dg.ja_esta_certo.length ? ['<ul style=\"margin:4px 0 8px 18px;padding:0;font-size:13px\">' + dg.ja_esta_certo.map(x => '<li>' + e(x) + '</li>').join('') + '</ul>'] : [], dg.ja_esta_certo.length)\n    + (dg.observacoes || []).map(o => '<p style=\"margin:4px 0;font-size:13px;color:#555\">' + e(o) + '</p>').join('');\n};\nconst blocoClonado = (c) => {\n  const e = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const li = (t) => '<li style=\"margin:2px 0\">' + t + '</li>';\n  const wifi = (c.wifi || []).length ? (c.wifi || []).map(w => li('<b>' + e(w.nome) + '</b> — ' + (w.ativo ? 'ligada' : 'desligada') + (w.vlan ? ', VLAN ' + e(w.vlan) : '') + (w.seguranca ? ', ' + e(w.seguranca) : '') + (w.fica ? '' : ' <span style=\"color:#b00020\">→ será DESLIGADA (a VLAN dela não será mantida)</span>'))).join('') : li('nenhuma');\n  return '<h3 style=\"font-size:15px;margin:16px 0 6px\">O que será copiado da unidade modelo</h3>'\n    + '<p style=\"margin:4px 0\"><b>Redes Wi-Fi</b></p><ul style=\"margin:4px 0 8px 18px;padding:0\">' + wifi + '</ul>'\n    + '<ul style=\"margin:4px 0 8px 18px;padding:0\">'\n    + li('Firewall: ' + e(c.firewall_l3) + ' regra(s) L3 e ' + e(c.firewall_l7) + ' regra(s) L7')\n    + li('Traffic shaping: ' + e(c.shaping) + ' regra(s)')\n    + li('SD-WAN: ' + e(c.sdwan))\n    + li('Segurança: filtro de conteúdo com ' + e(c.filtro_categorias) + ' categoria(s) bloqueada(s); IDS/IPS ' + e(c.ids) + '; AMP ' + e(c.amp))\n    + li('Group policies: ' + e((c.group_policies || []).join(', ') || 'nenhuma'))\n    + li('Port forwarding / NAT 1:1: ' + e(c.port_forwarding) + ' / ' + e(c.nat) + ' (IPs ajustados para as faixas novas)')\n    + li('VPN: spoke nos mesmos ' + e(c.hubs) + ' hub(s) da unidade modelo')\n    + '</ul>'\n    + '<p style=\"margin:4px 0\"><b>Não será copiado</b></p><ul style=\"margin:4px 0 8px 18px;padding:0\">' + ((c.removidas || []).length ? c.removidas.map(r => li(e(r))).join('') : li('nada')) + '</ul>';\n};\nconst tabelaVlans = (vlans) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:8px 0\"><tr style=\"background:#00223F;color:#fff\"><th style=\"padding:7px;text-align:left\">Rede (VLAN)</th><th style=\"padding:7px;text-align:left\">Faixa de IPs</th><th style=\"padding:7px;text-align:left\">Gateway</th><th style=\"padding:7px;text-align:right\">IPs</th></tr>' + vlans.map(v => '<tr><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.nome) + ' (' + esc(v.vlan) + ')' + (v.nova ? ' · <b style=\"color:#0A82E0\">nova</b>' : '') + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.subnet) + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.gateway) + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb;text-align:right\">' + esc(v.ips_utilizaveis) + '</td></tr>').join('') + '</table>';\nconst resumoPlano = (pl, motivo) => '<div style=\"font-size:15px;margin-bottom:10px\">Unidade: <b>' + esc(pl.unidade) + '</b> · Bloco: <b>' + esc(pl.bloco) + '</b> · Equipamento principal (MX): <b>' + esc(pl.nome_mx) + '</b></div>'\n  + (motivo ? '<div style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:12px 14px;margin:10px 0;font-size:14px\"><b>Por que:</b> ' + esc(motivo) + '</div>' : '')\n  + '<p><b>O que vai acontecer:</b></p><ol style=\"font-size:14px\">' + (pl.reaplicar_network_id ? '<li><b>Não cria rede nova:</b> corrige a network <b>' + esc(pl.unidade) + '</b> que já existe (pedido ' + esc(pl.pedido_original || '') + '), aplicando de novo só o que estiver diferente do plano.</li>' : '<li>Criar a rede <b>' + esc(pl.unidade) + '</b> copiando todas as configurações da unidade <b>' + esc(pl.modelo) + '</b> (firewall, prioridade de tráfego, Wi-Fi, segurança).</li>') + '<li>Regras que apontam para IPs da unidade modelo (preferências de WAN, port forwarding, NAT, rotas e firewall) são ajustadas para as faixas novas; regras de host específico do modelo são removidas e listadas no retorno.</li><li>Trocar as faixas de IP copiadas pelas faixas da nova unidade (tabela abaixo) e apagar as reservas de IP que eram da unidade modelo.</li>' + ((pl.vlans_removidas || []).length ? '<li>Não manter as VLANs que a unidade não precisa (removidas da cópia): <b>' + esc(pl.vlans_removidas.map(v => v.nome + ' (' + v.vlan + ')').join(', ')) + '</b>. As redes Wi-Fi ligadas a elas ficam desligadas.</li>' : '') + ((pl.vlans || []).some(v => v.nova) ? '<li>Criar as VLANs novas: <b>' + esc(pl.vlans.filter(v => v.nova).map(v => v.nome + ' (' + v.vlan + ')').join(', ')) + '</b>.</li>' : '') + '<li>Ligar a VPN da unidade com os mesmos hubs e as mesmas redes compartilhadas da unidade modelo.</li>' + (pl.seriais && pl.seriais.length ? '<li>Adicionar os equipamentos ' + esc(pl.seriais.join(', ')) + ' à nova rede.</li>' : '<li>Os equipamentos serão adicionados depois, por um link seguro enviado por e-mail (o número de série não passa pelo chat).</li>') + '</ol>'\n  + tabelaVlans(pl.vlans) + (pl.diagnostico ? blocoDiagnostico(pl.diagnostico) : (pl.clonado ? blocoClonado(pl.clonado) : ''))\n  + '<table style=\"border-collapse:collapse;width:100%;font-size:14px;margin:8px 0\"><tr><td style=\"padding:8px 12px;background:#f5f8fc;width:32%;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Impacto nas outras unidades</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Nenhum. É uma rede nova; a unidade modelo não é alterada.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Riscos</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Regras de firewall ou rotas copiadas que citam IPs da unidade modelo precisam ser revisadas (o resultado lista quais).</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Como desfazer</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Excluir a rede nova no Dashboard (Network-wide › General › Delete network). Sem equipamentos ligados, não há impacto.</td></tr></table>';\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:Arial,sans-serif;max-width:720px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst BASE = \"<N8N_BASE_URL>\";\n\nlet html;\nif (row.solicitacao_id && String(q.t || '') !== assinar(row.solicitacao_id, 'master')) html = pagina('Link inválido', '<p>Este link não é o da aprovação final (ou foi alterado). Use o link do e-mail enviado ao aprovador final. Nada foi alterado.</p>');\nelse if (!row.solicitacao_id) html = pagina('Pedido não encontrado', '<p>' + esc(q.id) + ' não existe. Nada foi alterado.</p>');\nelse if (row.status !== 'pendente') html = pagina('Pedido ' + esc(row.solicitacao_id), '<p>Este pedido já está <b>' + esc(row.status) + '</b>. Nada foi alterado agora.</p>' + (row.resultado ? '<p>' + esc(row.resultado) + '</p>' : ''));\nelse if (Date.parse(row.expira_em) < Date.now()) html = pagina('Pedido expirado', '<p>O pedido ' + esc(row.solicitacao_id) + ' venceu. Nada foi criado. Peça ao agente para planejar de novo.</p>');\nelse {\n  const pl = JSON.parse(row.plano_json);\n  const form = (dec, rot, cor) => '<form method=\"POST\" action=\"' + BASE + '\" style=\"display:inline-block;margin:6px 8px 6px 0\"><input type=\"hidden\" name=\"id\" value=\"' + esc(row.solicitacao_id) + '\"><input type=\"hidden\" name=\"t\" value=\"' + __T + '\"><input type=\"hidden\" name=\"decisao\" value=\"' + dec + '\"><button type=\"submit\" style=\"padding:12px 22px;background:' + cor + ';color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer\">' + rot + '</button></form>';\n  html = pagina('Confirmar a criação da unidade ' + esc(pl.unidade), resumoPlano(pl, row.motivo) + '<p>' + (q.decisao === 'rejeitado' ? 'Você escolheu <b>Rejeitar</b>. Confirme abaixo:' : 'Revise e confirme:') + '</p>' + (q.decisao === 'rejeitado' ? form('rejeitado', 'Confirmar rejeição', '#b3261e') : form('aprovado', 'Confirmar e criar a unidade', '#188038') + form('rejeitado', 'Rejeitar', '#b3261e')));\n}\nreturn [{ json: { html } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "86fc4c3a-5013-4a28-96c6-1ae05120c4d7",
+      "name": "Mostra página de decisão",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        400
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Monta página de decisão').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "ceae7fba-7105-4747-8d7b-8d6241f93a44",
+      "name": "Recebe confirmação",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        700
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "meraki-provisionar",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "24798c4b-6690-4f32-a3d2-f9177d9f8ddf",
+      "name": "Busca pedido (confirmação)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        700
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_provisionamentos"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.body.id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6727bca4-c481-4f2b-bf38-5613001f473b",
+      "name": "Redes (confirmação)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        700
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {},
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "e0b1e3cb-3f27-41ad-bb38-940e39bed563",
+      "name": "Avalia confirmação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        700
+      ],
+      "parameters": {
+        "jsCode": "// ---------- Assinatura dos links de aprovação (HMAC-SHA256): cada aprovador tem um link próprio ----------\nconst SEGREDO_LINKS = '<ID>';\nconst assinar = (() => {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const utf8 = s => Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));\n  const sha = (bytes) => {\n    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n    const m = bytes.slice(); const len = m.length * 8; m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n    for (let i = 7; i >= 0; i--) m.push(Math.floor(len / 2 ** (8 * i)) & 0xff);\n    const r = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n    for (let o = 0; o < m.length; o += 64) {\n      for (let t = 0; t < 16; t++) W[t] = (m[o + 4 * t] << 24) | (m[o + 4 * t + 1] << 16) | (m[o + 4 * t + 2] << 8) | m[o + 4 * t + 3];\n      for (let t = 16; t < 64; t++) { const s0 = r(W[t - 15], 7) ^ r(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = r(W[t - 2], 17) ^ r(W[t - 2], 19) ^ (W[t - 2] >>> 10); W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0; }\n      let [a, b, c, d, e, f, g, h] = H;\n      for (let t = 0; t < 64; t++) { const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[t] + W[t]) | 0, S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0; }\n      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n    }\n    const out = []; H.forEach(x => { for (let i = 3; i >= 0; i--) out.push((x >>> (8 * i)) & 0xff); }); return out;\n  };\n  const hmac = (key, msg) => { let k = utf8(key); if (k.length > 64) k = sha(k); while (k.length < 64) k.push(0); const ip = k.map(b => b ^ 0x36), op = k.map(b => b ^ 0x5c); return sha(op.concat(sha(ip.concat(utf8(msg))))); };\n  return (id, papel) => hmac(SEGREDO_LINKS, String(id) + '|' + papel).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);\n})();\n// Confirmação (POST): decide o que fazer com segurança\nconst b = $('Recebe confirmação').first().json.body || {};\nconst row = $('Busca pedido (confirmação)').first().json || {};\n\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/\\n/g, '<br>');\nconst blocoDiagnostico = (dg) => {\n  const e = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const td = 'padding:6px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top';\n  const sec = (titulo, cor, linhas, qtd) => linhas.length ? '<p style=\"margin:12px 0 4px;font-weight:bold;color:' + cor + '\">' + titulo + ' (' + qtd + ')</p>' + linhas.join('') : '';\n  const tab = (rows, cols) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:0 0 6px\">' + rows.map(r => '<tr>' + cols.map(c => '<td style=\"' + td + '\">' + e(r[c]) + '</td>').join('') + '</tr>').join('') + '</table>';\n  return '<h3 style=\"font-size:15px;margin:16px 0 6px\">Diagnóstico da rede ' + e(dg.rede) + ' (hoje x como vai ficar)</h3>'\n    + '<p style=\"margin:4px 0;font-size:13px\">Equipamentos: ' + e(dg.equipamentos) + '</p>'\n    + sec('Será alterado', '#b45309', dg.sera_alterado.length ? [tab(dg.sera_alterado.map(x => ({ a: x.item, b: 'Hoje: ' + x.hoje, c: 'Vai ficar: ' + x.vai_ficar })), ['a', 'b', 'c'])] : [], dg.sera_alterado.length)\n    + sec('Será criado', '#1d4ed8', dg.sera_criado.length ? [tab(dg.sera_criado.map(x => ({ a: x.item, b: x.detalhe })), ['a', 'b'])] : [], dg.sera_criado.length)\n    + sec('Será removido', '#b00020', dg.sera_removido.length ? [tab(dg.sera_removido.map(x => ({ a: x.item, b: x.motivo })), ['a', 'b'])] : [], dg.sera_removido.length)\n    + sec('Já está certo (não muda)', '#15803d', dg.ja_esta_certo.length ? ['<ul style=\"margin:4px 0 8px 18px;padding:0;font-size:13px\">' + dg.ja_esta_certo.map(x => '<li>' + e(x) + '</li>').join('') + '</ul>'] : [], dg.ja_esta_certo.length)\n    + (dg.observacoes || []).map(o => '<p style=\"margin:4px 0;font-size:13px;color:#555\">' + e(o) + '</p>').join('');\n};\nconst blocoClonado = (c) => {\n  const e = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const li = (t) => '<li style=\"margin:2px 0\">' + t + '</li>';\n  const wifi = (c.wifi || []).length ? (c.wifi || []).map(w => li('<b>' + e(w.nome) + '</b> — ' + (w.ativo ? 'ligada' : 'desligada') + (w.vlan ? ', VLAN ' + e(w.vlan) : '') + (w.seguranca ? ', ' + e(w.seguranca) : '') + (w.fica ? '' : ' <span style=\"color:#b00020\">→ será DESLIGADA (a VLAN dela não será mantida)</span>'))).join('') : li('nenhuma');\n  return '<h3 style=\"font-size:15px;margin:16px 0 6px\">O que será copiado da unidade modelo</h3>'\n    + '<p style=\"margin:4px 0\"><b>Redes Wi-Fi</b></p><ul style=\"margin:4px 0 8px 18px;padding:0\">' + wifi + '</ul>'\n    + '<ul style=\"margin:4px 0 8px 18px;padding:0\">'\n    + li('Firewall: ' + e(c.firewall_l3) + ' regra(s) L3 e ' + e(c.firewall_l7) + ' regra(s) L7')\n    + li('Traffic shaping: ' + e(c.shaping) + ' regra(s)')\n    + li('SD-WAN: ' + e(c.sdwan))\n    + li('Segurança: filtro de conteúdo com ' + e(c.filtro_categorias) + ' categoria(s) bloqueada(s); IDS/IPS ' + e(c.ids) + '; AMP ' + e(c.amp))\n    + li('Group policies: ' + e((c.group_policies || []).join(', ') || 'nenhuma'))\n    + li('Port forwarding / NAT 1:1: ' + e(c.port_forwarding) + ' / ' + e(c.nat) + ' (IPs ajustados para as faixas novas)')\n    + li('VPN: spoke nos mesmos ' + e(c.hubs) + ' hub(s) da unidade modelo')\n    + '</ul>'\n    + '<p style=\"margin:4px 0\"><b>Não será copiado</b></p><ul style=\"margin:4px 0 8px 18px;padding:0\">' + ((c.removidas || []).length ? c.removidas.map(r => li(e(r))).join('') : li('nada')) + '</ul>';\n};\nconst tabelaVlans = (vlans) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:8px 0\"><tr style=\"background:#00223F;color:#fff\"><th style=\"padding:7px;text-align:left\">Rede (VLAN)</th><th style=\"padding:7px;text-align:left\">Faixa de IPs</th><th style=\"padding:7px;text-align:left\">Gateway</th><th style=\"padding:7px;text-align:right\">IPs</th></tr>' + vlans.map(v => '<tr><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.nome) + ' (' + esc(v.vlan) + ')' + (v.nova ? ' · <b style=\"color:#0A82E0\">nova</b>' : '') + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.subnet) + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.gateway) + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb;text-align:right\">' + esc(v.ips_utilizaveis) + '</td></tr>').join('') + '</table>';\nconst resumoPlano = (pl, motivo) => '<div style=\"font-size:15px;margin-bottom:10px\">Unidade: <b>' + esc(pl.unidade) + '</b> · Bloco: <b>' + esc(pl.bloco) + '</b> · Equipamento principal (MX): <b>' + esc(pl.nome_mx) + '</b></div>'\n  + (motivo ? '<div style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:12px 14px;margin:10px 0;font-size:14px\"><b>Por que:</b> ' + esc(motivo) + '</div>' : '')\n  + '<p><b>O que vai acontecer:</b></p><ol style=\"font-size:14px\">' + (pl.reaplicar_network_id ? '<li><b>Não cria rede nova:</b> corrige a network <b>' + esc(pl.unidade) + '</b> que já existe (pedido ' + esc(pl.pedido_original || '') + '), aplicando de novo só o que estiver diferente do plano.</li>' : '<li>Criar a rede <b>' + esc(pl.unidade) + '</b> copiando todas as configurações da unidade <b>' + esc(pl.modelo) + '</b> (firewall, prioridade de tráfego, Wi-Fi, segurança).</li>') + '<li>Regras que apontam para IPs da unidade modelo (preferências de WAN, port forwarding, NAT, rotas e firewall) são ajustadas para as faixas novas; regras de host específico do modelo são removidas e listadas no retorno.</li><li>Trocar as faixas de IP copiadas pelas faixas da nova unidade (tabela abaixo) e apagar as reservas de IP que eram da unidade modelo.</li>' + ((pl.vlans_removidas || []).length ? '<li>Não manter as VLANs que a unidade não precisa (removidas da cópia): <b>' + esc(pl.vlans_removidas.map(v => v.nome + ' (' + v.vlan + ')').join(', ')) + '</b>. As redes Wi-Fi ligadas a elas ficam desligadas.</li>' : '') + ((pl.vlans || []).some(v => v.nova) ? '<li>Criar as VLANs novas: <b>' + esc(pl.vlans.filter(v => v.nova).map(v => v.nome + ' (' + v.vlan + ')').join(', ')) + '</b>.</li>' : '') + '<li>Ligar a VPN da unidade com os mesmos hubs e as mesmas redes compartilhadas da unidade modelo.</li>' + (pl.seriais && pl.seriais.length ? '<li>Adicionar os equipamentos ' + esc(pl.seriais.join(', ')) + ' à nova rede.</li>' : '<li>Os equipamentos serão adicionados depois, por um link seguro enviado por e-mail (o número de série não passa pelo chat).</li>') + '</ol>'\n  + tabelaVlans(pl.vlans) + (pl.diagnostico ? blocoDiagnostico(pl.diagnostico) : (pl.clonado ? blocoClonado(pl.clonado) : ''))\n  + '<table style=\"border-collapse:collapse;width:100%;font-size:14px;margin:8px 0\"><tr><td style=\"padding:8px 12px;background:#f5f8fc;width:32%;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Impacto nas outras unidades</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Nenhum. É uma rede nova; a unidade modelo não é alterada.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Riscos</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Regras de firewall ou rotas copiadas que citam IPs da unidade modelo precisam ser revisadas (o resultado lista quais).</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Como desfazer</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Excluir a rede nova no Dashboard (Network-wide › General › Delete network). Sem equipamentos ligados, não há impacto.</td></tr></table>';\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:Arial,sans-serif;max-width:720px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst BASE = \"<N8N_BASE_URL>\";\n\nconst redes = $('Redes (confirmação)').all().map(i => i.json);\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nlet rota = 'invalido', html = '', plano = null;\nif (row.solicitacao_id && String(b.t || '') !== assinar(row.solicitacao_id, 'master')) html = pagina('Link inválido', '<p>Este link não é o da aprovação final (ou foi alterado). Use o link do e-mail enviado ao aprovador final. Nada foi alterado.</p>');\nelse if (!row.solicitacao_id) html = pagina('Pedido não encontrado', '<p>Nada foi alterado.</p>');\nelse if (row.status !== 'pendente') html = pagina('Pedido já decidido', '<p>Status atual: <b>' + esc(row.status) + '</b>. Nada foi alterado agora.</p>');\nelse if (Date.parse(row.expira_em) < Date.now()) html = pagina('Pedido expirado', '<p>Nada foi criado. Peça ao agente para planejar de novo.</p>');\nelse if (b.decisao === 'rejeitado') { rota = 'rejeitar'; html = pagina('Pedido rejeitado', '<p>A unidade <b>' + esc(row.unidade) + '</b> não foi criada. Nada foi alterado.</p>'); }\nelse if (b.decisao === 'aprovado') {\n  plano = JSON.parse(row.plano_json);\n  if (plano.reaplicar_network_id) { if (redes.some(r => r.id === plano.reaplicar_network_id)) rota = 'executar'; else html = pagina('Não corrigido: a network não existe mais', '<p>Nada foi alterado.</p>'); }\n  else if (redes.some(r => norm(r.name) === norm(plano.unidade))) html = pagina('Não criado: o nome já existe', '<p>Já existe uma network chamada <b>' + esc(plano.unidade) + '</b>. Nada foi criado.</p>');\n  else if (!redes.some(r => r.id === plano.modelo_network_id)) html = pagina('Não criado: unidade modelo não encontrada', '<p>A unidade modelo ' + esc(plano.modelo) + ' não existe mais. Nada foi criado.</p>');\n  else rota = 'executar';\n}\nreturn [{ json: { rota, html, solicitacao_id: row.solicitacao_id || '', plano, motivo: row.motivo || '' } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "99ac40ba-fc02-408c-896c-d8edc5c66bac",
+      "name": "Roteia",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        700
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a6ff02d4-ed1a-4e3c-bec6-355478acbccd",
+                    "leftValue": "={{ $json.rota }}",
+                    "rightValue": "executar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "executar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "af7794e9-99e3-4377-b173-5614edde6412",
+                    "leftValue": "={{ $json.rota }}",
+                    "rightValue": "rejeitar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "rejeitar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9eaccd50-bb9a-4804-851f-023da3305e8e",
+                    "leftValue": "={{ $json.rota }}",
+                    "rightValue": "invalido",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "invalido"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "43bb774e-bd2e-418f-ba24-e2d7d6413950",
+      "name": "Marca em execução",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_provisionamentos"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Avalia confirmação').first().json.solicitacao_id }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "em_execucao",
+            "decidido_em": "={{ $now.setZone('America/Sao_Paulo').toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f3e005f6-e3ae-4d81-9a46-d73316a43f02",
+      "name": "Lê VPN da unidade modelo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        600
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Avalia confirmação').first().json.plano.modelo_network_id }}/appliance/vpn/siteToSiteVpn",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "247350ab-ce8b-4f21-8b9c-e6fc59b69aec",
+      "name": "Cria a rede (clone)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $('Avalia confirmação').first().json.plano.unidade, productTypes: $('Avalia confirmação').first().json.plano.productTypes, timeZone: $('Avalia confirmação').first().json.plano.timeZone || 'America/Sao_Paulo', copyFromNetworkId: $('Avalia confirmação').first().json.plano.modelo_network_id, notes: 'Criada pelo Meraki Pulse · pedido ' + $('Avalia confirmação').first().json.solicitacao_id }) }}"
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "f24a3607-4e0a-47fb-9280-279e3723d46c",
+      "name": "Rede criada?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1cbf39f3-a4ec-4c3d-8b78-9ea1e1396e28",
+              "leftValue": "={{ !!($json.body && $json.body.id) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "4ac43d43-3f0d-4563-997c-1c77ddd163ea",
+      "name": "Prepara VLANs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        500
+      ],
+      "parameters": {
+        "jsCode": "// =====================================================================\n// Monta as chamadas na ordem segura (idempotente: serve para criar e para corrigir uma unidade):\n// 1) desliga o Wi-Fi de VLAN que não foi mantida\n// 2) tira TEMPORARIAMENTE as regras que apontam para IPs da unidade modelo\n//    (preferências de WAN, port forwarding, NAT e rotas). Sem isso o Meraki recusa trocar a faixa da VLAN:\n//    \"The IP address range x.x.x.x/32 does not apply to any configured subnets\".\n// 3) remove as VLANs não usadas  4) troca as faixas das mantidas  5) cria as VLANs novas\n// 6) devolve as regras com os IPs traduzidos para as faixas novas; regras de host específico do modelo\n//    (/32) e IPs sem equivalente na faixa nova são descartados e listados no resultado\n// =====================================================================\nconst alvo = $('Rede alvo').first().json;\nconst pl = $('Avalia confirmação').first().json.plano;\nconst api = 'https://api.meraki.com/api/v1/networks/' + alvo.id;\nconst L = $('Monta leituras de dependências').all().map(i => i.json);\nconst R = $('Lê dependências').all().map(i => i.json);\nconst dep = {}; L.forEach((l, i) => { const r = R[i] || {}; dep[l.chave] = (r.error || r.body === undefined) ? null : r.body; });\nlet ssids = [];\ntry { const b = $('Lê Wi-Fi da rede nova').first().json.body; if (Array.isArray(b)) ssids = b; } catch (e) { ssids = []; }\nconst vlansAtuais = Array.isArray(dep.vlans) ? dep.vlans : [];\nconst existe = (id) => vlansAtuais.some(v => String(v.id) === String(id));\n\n// ---------- tradução de IPs do modelo para a unidade ----------\nconst ip2n = s => String(s).split('.').reduce((a, o) => a * 256 + Number(o), 0);\nconst n2ip = n => [24, 16, 8, 0].map(b => Math.floor(n / 2 ** b) % 256).join('.');\nconst cidr = c => { const m = String(c || '').trim().match(/^(\\d+\\.\\d+\\.\\d+\\.\\d+)(?:\\/(\\d+))?$/); if (!m) return null; const p = m[2] === undefined ? 32 : +m[2]; const t = 2 ** (32 - p); const ini = Math.floor(ip2n(m[1]) / t) * t; return { ini, fim: ini + t - 1, p, ip: ip2n(m[1]) }; };\nconst mapas = [];\n(pl.vlans || []).forEach(v => { const o = cidr(v.subnet_modelo), n = cidr(v.subnet); if (o && n) mapas.push({ o, n, vlan: v.vlan }); });\nconst removidasM = (pl.vlans_removidas || []).map(v => cidr(v.subnet_modelo)).filter(Boolean);\nconst doModelo = (txt) => { const c = cidr(txt); if (!c) return false; return mapas.some(m => c.ip >= m.o.ini && c.ip <= m.o.fim) || removidasM.some(o => c.ip >= o.ini && c.ip <= o.fim); };\n// null = sem equivalente na unidade nova (descartar)\nconst traduz = (txt) => {\n  const c = cidr(txt); if (!c) return txt;\n  const m = mapas.find(x => c.ip >= x.o.ini && c.ip <= x.o.fim);\n  if (!m) return removidasM.some(o => c.ip >= o.ini && c.ip <= o.fim) ? null : txt;\n  if (c.p < m.o.p) return pl.bloco;                       // cobre várias VLANs do modelo -> bloco inteiro da unidade\n  if (c.p === m.o.p) return n2ip(m.n.ini) + '/' + m.n.p;  // a VLAN inteira -> a VLAN nova inteira\n  const off = c.ip - m.o.ini, tamN = m.n.fim - m.n.ini + 1;\n  if (off + 2 ** (32 - c.p) > tamN) return null;           // não cabe na faixa nova\n  const novo = n2ip(m.n.ini + off);\n  return String(txt).includes('/') ? novo + '/' + c.p : novo;\n};\nconst notas = [];\nconst ehIp = (x) => typeof x === 'string' && /^\\d+\\.\\d+\\.\\d+\\.\\d+(\\/\\d+)?$/.test(x.trim());\nconst traduzObj = (o) => {\n  let desc = false;\n  const walk = (x) => {\n    if (Array.isArray(x)) return x.map(walk);\n    if (x && typeof x === 'object') { const r = {}; for (const k of Object.keys(x)) r[k] = walk(x[k]); return r; }\n    if (ehIp(x) && doModelo(x)) { if (x.trim().endsWith('/32')) { desc = true; return x; } const t = traduz(x); if (t === null) { desc = true; return x; } return t; }\n    return x;\n  };\n  return { obj: walk(o), descartar: desc };\n};\nconst refModelo = (o) => (JSON.stringify(o || '').match(/\\d+\\.\\d+\\.\\d+\\.\\d+(\\/\\d+)?/g) || []).some(doModelo);\nconst rot = (r) => r.description || r.name || r.comment || JSON.stringify(r).slice(0, 60);\nconst pre = [], vl = [], pos = [];\n\n// 1) Wi-Fi ligado a VLAN removida\nconst removidas = (pl.vlans_removidas || []).map(v => Number(v.vlan));\nssids.filter(s => s.enabled && s.useVlanTagging && removidas.includes(Number(s.defaultVlanId)))\n  .forEach(s => pre.push({ method: 'PUT', url: api + '/wireless/ssids/' + s.number, body: { enabled: false }, rotulo: 'Wi-Fi \"' + s.name + '\" desligado (usava a VLAN ' + s.defaultVlanId + ', que não foi mantida)', tipo: 'ssid' }));\n\n// 2/6) preferências de WAN (SD-WAN)\nconst us = dep.uplink_selection;\nif (us && refModelo([us.wanTrafficUplinkPreferences, us.vpnTrafficUplinkPreferences])) {\n  const limpa = (arr) => (arr || []).filter(p => !refModelo(p));\n  pre.push({ method: 'PUT', url: api + '/appliance/trafficShaping/uplinkSelection', body: { wanTrafficUplinkPreferences: limpa(us.wanTrafficUplinkPreferences), vpnTrafficUplinkPreferences: limpa(us.vpnTrafficUplinkPreferences) }, rotulo: 'preferências de WAN: tirar temporariamente as regras com IPs do modelo', tipo: 'neutraliza' });\n  const volta = (arr, nome) => (arr || []).map(p => {\n    if (!refModelo(p)) return p;\n    const t = traduzObj(p);\n    if (t.descartar) { notas.push('preferência de ' + nome + ' para host específico do modelo removida (' + (JSON.stringify(p).match(/\\d+\\.\\d+\\.\\d+\\.\\d+\\/\\d+/g) || []).join(', ') + ')'); return null; }\n    notas.push('preferência de ' + nome + ' ajustada para a faixa nova');\n    return t.obj;\n  }).filter(Boolean);\n  pos.push({ method: 'PUT', url: api + '/appliance/trafficShaping/uplinkSelection', body: { wanTrafficUplinkPreferences: volta(us.wanTrafficUplinkPreferences, 'WAN (internet)'), vpnTrafficUplinkPreferences: volta(us.vpnTrafficUplinkPreferences, 'WAN (VPN)') }, rotulo: 'preferências de WAN: devolver com as faixas novas', tipo: 'restaura' });\n}\n\n// port forwarding / NAT 1:1 / NAT 1:N\n[['port_forwarding', '/appliance/firewall/portForwardingRules', 'port forwarding'], ['nat_1_1', '/appliance/firewall/oneToOneNatRules', 'NAT 1:1'], ['nat_1_n', '/appliance/firewall/oneToManyNatRules', 'NAT 1:N']].forEach(([k, path, nome]) => {\n  const d = dep[k]; if (!d || !Array.isArray(d.rules) || !refModelo(d.rules)) return;\n  pre.push({ method: 'PUT', url: api + path, body: { rules: d.rules.filter(r => !refModelo(r)) }, rotulo: nome + ': tirar temporariamente as regras com IPs do modelo', tipo: 'neutraliza' });\n  const regras = d.rules.map(r => {\n    if (!refModelo(r)) return r;\n    const t = traduzObj(r);\n    if (t.descartar) { notas.push(nome + ' \"' + rot(r) + '\" removido (IP do modelo sem equivalente na faixa nova)'); return null; }\n    notas.push(nome + ' \"' + rot(r) + '\" ajustado para a faixa nova');\n    return t.obj;\n  }).filter(Boolean);\n  pos.push({ method: 'PUT', url: api + path, body: { rules: regras }, rotulo: nome + ': devolver com as faixas novas', tipo: 'restaura' });\n});\n\n// rotas estáticas\n(Array.isArray(dep.static_routes) ? dep.static_routes : []).filter(r => refModelo([r.gatewayIp, r.subnet])).forEach(r => {\n  pre.push({ method: 'DELETE', url: api + '/appliance/staticRoutes/' + r.id, body: {}, rotulo: 'rota \"' + rot(r) + '\": tirar temporariamente', tipo: 'neutraliza' });\n  const t = traduzObj({ name: r.name, subnet: r.subnet, gatewayIp: r.gatewayIp, enabled: r.enabled });\n  if (t.descartar) notas.push('rota estática \"' + rot(r) + '\" removida (gateway do modelo sem equivalente)');\n  else pos.push({ method: 'POST', url: api + '/appliance/staticRoutes', body: t.obj, rotulo: 'rota \"' + rot(r) + '\": recriar com a faixa nova', tipo: 'restaura' });\n});\n\n// 3) remover VLANs não usadas (só as que ainda existem)\n(pl.vlans_removidas || []).forEach(v => { if (existe(v.vlan)) vl.push({ method: 'DELETE', url: api + '/appliance/vlans/' + v.vlan, body: {}, rotulo: 'remover VLAN ' + v.nome + ' (' + v.vlan + ')', tipo: 'remover' }); });\n// 4) ajustar as mantidas  5) criar as que não existem\npl.vlans.forEach(v => {\n  if (existe(v.vlan)) {\n    // O Meraki ignora \"fixedIpAssignments: {}\" quando a VLAN já tem IPs fixos: eles ficam fora da faixa nova e travam o AutoVPN\n    // (\"The fixed IP address x is not in the subnet y\"). Por isso os IPs fixos herdados são realocados dentro da faixa nova.\n    const atual = vlansAtuais.find(x => String(x.id) === String(v.vlan)) || {};\n    const fixos = atual.fixedIpAssignments || {};\n    const corpo = { name: v.nome, subnet: v.subnet, applianceIp: v.gateway, fixedIpAssignments: {}, reservedIpRanges: [] };\n    if (Object.keys(fixos).length) {\n      const a2n = s => String(s).split('.').reduce((a, o) => a * 256 + Number(o), 0);\n      const n2a = n => [24, 16, 8, 0].map(b => Math.floor(n / 2 ** b) % 256).join('.');\n      const mm = String(v.subnet).match(/^(\\d+\\.\\d+\\.\\d+\\.\\d+)\\/(\\d+)$/); const tam = 2 ** (32 - +mm[2]); const ini = Math.floor(a2n(mm[1]) / tam) * tam, fim = ini + tam - 1;\n      const usados = new Set([a2n(v.gateway)]); const novo = {}; let livre = fim - 1; const movidos = [];\n      Object.entries(fixos).forEach(([mac, f]) => { const n = a2n(f.ip); if (n > ini && n < fim && !usados.has(n)) { usados.add(n); novo[mac] = { ip: f.ip, name: f.name || '' }; return; } while (livre > ini && usados.has(livre)) livre--; if (livre <= ini) return; usados.add(livre); novo[mac] = { ip: n2a(livre), name: f.name || '' }; movidos.push(f.ip + ' → ' + n2a(livre)); });\n      corpo.fixedIpAssignments = novo;\n      if (movidos.length) notas.push('VLAN ' + v.nome + ': ' + movidos.length + ' IP(s) fixo(s) herdados da unidade modelo realocados para a faixa nova (' + movidos.slice(0, 4).join('; ') + (movidos.length > 4 ? '; ...' : '') + '). Revise se esses equipamentos existem na unidade.');\n    }\n    vl.push({ method: 'PUT', url: api + '/appliance/vlans/' + v.vlan, body: corpo, rotulo: 'ajustar VLAN ' + v.nome + ' (' + v.vlan + ')', tipo: 'ajustar', vlan: v.vlan });\n  }\n  else vl.push({ method: 'POST', url: api + '/appliance/vlans', body: { id: String(v.vlan), name: v.nome, subnet: v.subnet, applianceIp: v.gateway }, rotulo: 'criar VLAN ' + v.nome + ' (' + v.vlan + ')', tipo: 'criar', vlan: v.vlan });\n});\n\n// 6) firewall L3: deixa as regras coerentes com as faixas novas\nconst fw = dep.firewall_l3;\nif (fw && Array.isArray(fw.rules) && refModelo(fw.rules)) {\n  const regras = fw.rules.filter(r => !/^Default rule$/i.test(String(r.comment || ''))).map(r => {\n    if (!refModelo(r)) return r;\n    const cv = (lista) => String(lista || '').split(',').map(s => s.trim()).map(s => (ehIp(s) && doModelo(s)) ? traduz(s) : s).filter(s => s !== null);\n    const src = cv(r.srcCidr), dst = cv(r.destCidr);\n    if (!src.length || !dst.length) { notas.push('regra de firewall \"' + rot(r) + '\" removida (IPs do modelo sem equivalente)'); return null; }\n    notas.push('regra de firewall \"' + rot(r) + '\" ajustada para a faixa nova');\n    return Object.assign({}, r, { srcCidr: src.join(','), destCidr: dst.join(',') });\n  }).filter(Boolean);\n  pos.push({ method: 'PUT', url: api + '/appliance/firewall/l3FirewallRules', body: { rules: regras }, rotulo: 'firewall L3: regras com IPs do modelo ajustadas', tipo: 'restaura' });\n}\n\nconst itens = pre.concat(vl, pos);\nif (!itens.length) itens.push({ method: 'GET', url: api, body: {}, rotulo: 'nada a ajustar', tipo: 'nada' });\nitens[0].notas = notas;\nreturn itens.map(j => ({ json: j }));"
+      }
+    },
+    {
+      "id": "cdafc940-aeb7-4dc6-915d-8e361ab87d2d",
+      "name": "Aplica VLANs e Wi-Fi",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        500
+      ],
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 2500
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "ba068757-6fe1-48bb-83eb-c701f35927eb",
+      "name": "Prepara AutoVPN",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        500
+      ],
+      "parameters": {
+        "jsCode": "// AutoVPN da rede: spoke, mesmos hubs e mesma exportação da unidade modelo.\n// Só entram as VLANs que ficaram com a faixa certa (VLAN com erro iria derrubar a configuração inteira da VPN).\nconst alvo = $('Rede alvo').first().json;\nconst pl = $('Avalia confirmação').first().json.plano;\nconst m = ($('Lê VPN da unidade modelo').first().json.body || {});\nconst prep = $('Prepara VLANs').all().map(i => i.json), res = $('Aplica VLANs e Wi-Fi').all().map(i => i.json);\nconst falhou = new Set(prep.map((p, i) => (p.vlan !== undefined && res[i] && res[i].error) ? String(p.vlan) : null).filter(Boolean));\nconst exp = {}; (m.subnets || []).forEach(s => exp[s.localSubnet] = s.useVpn);\nconst vlansOk = pl.vlans.filter(v => !falhou.has(String(v.vlan)));\nconst api = 'https://api.meraki.com/api/v1/networks/' + alvo.id;\nconst body = { mode: 'spoke', hubs: (m.hubs || []).map(h => ({ hubId: h.hubId, useDefaultRoute: !!h.useDefaultRoute })), subnets: vlansOk.map(v => ({ localSubnet: v.subnet, useVpn: exp[v.subnet_modelo] !== undefined ? exp[v.subnet_modelo] : true })) };\nreturn [{ json: { url: api + '/appliance/vpn/siteToSiteVpn', body, vlans_fora_da_vpn: [...falhou], tem_seriais: (pl.seriais || []).length > 0, claim: { serials: pl.seriais || [] }, url_claim: api + '/devices/claim', url_fw: api + '/appliance/firewall/l3FirewallRules' } }];"
+      }
+    },
+    {
+      "id": "80aff100-3e01-4303-a79d-45570c6625f5",
+      "name": "Configura AutoVPN",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        500
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "6c5c3402-57cf-4efb-ba83-d1b9608b0393",
+      "name": "Lê firewall da rede nova",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        500
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Prepara AutoVPN').first().json.url_fw }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "5ec19d97-546c-4dbf-9766-ec513b3ed8a2",
+      "name": "Tem seriais?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        500
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2fdec585-0c7b-478e-bc31-d73e90a66dff",
+              "leftValue": "={{ $('Prepara AutoVPN').first().json.tem_seriais }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "bafd0db6-094b-461b-b404-7393baebd060",
+      "name": "Adiciona equipamentos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3300,
+        420
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Prepara AutoVPN').first().json.url_claim }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Prepara AutoVPN').first().json.claim) }}"
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "236cd9c9-b9fe-4ffa-8756-68d545117a34",
+      "name": "Resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        600
+      ],
+      "parameters": {
+        "jsCode": "// Consolida o resultado da criação e lista o que precisa de revisão\nconst seguro = (n) => { try { return $(n).all().map(i => i.json); } catch (e) { return []; } };\nconst a = $('Avalia confirmação').first().json; const pl = a.plano;\nconst cr = seguro('Cria a rede (clone)')[0] || {};\nconst alvoRede = seguro('Rede alvo')[0] || {};\nconst nova = { id: alvoRede.id || (cr.body || {}).id };\nconst erroCriar = alvoRede.id ? '' : (cr.error ? String(cr.error.message || JSON.stringify(cr.error)).slice(0, 300) : 'a API não devolveu o ID da rede');\n\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/\\n/g, '<br>');\nconst blocoDiagnostico = (dg) => {\n  const e = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const td = 'padding:6px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top';\n  const sec = (titulo, cor, linhas, qtd) => linhas.length ? '<p style=\"margin:12px 0 4px;font-weight:bold;color:' + cor + '\">' + titulo + ' (' + qtd + ')</p>' + linhas.join('') : '';\n  const tab = (rows, cols) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:0 0 6px\">' + rows.map(r => '<tr>' + cols.map(c => '<td style=\"' + td + '\">' + e(r[c]) + '</td>').join('') + '</tr>').join('') + '</table>';\n  return '<h3 style=\"font-size:15px;margin:16px 0 6px\">Diagnóstico da rede ' + e(dg.rede) + ' (hoje x como vai ficar)</h3>'\n    + '<p style=\"margin:4px 0;font-size:13px\">Equipamentos: ' + e(dg.equipamentos) + '</p>'\n    + sec('Será alterado', '#b45309', dg.sera_alterado.length ? [tab(dg.sera_alterado.map(x => ({ a: x.item, b: 'Hoje: ' + x.hoje, c: 'Vai ficar: ' + x.vai_ficar })), ['a', 'b', 'c'])] : [], dg.sera_alterado.length)\n    + sec('Será criado', '#1d4ed8', dg.sera_criado.length ? [tab(dg.sera_criado.map(x => ({ a: x.item, b: x.detalhe })), ['a', 'b'])] : [], dg.sera_criado.length)\n    + sec('Será removido', '#b00020', dg.sera_removido.length ? [tab(dg.sera_removido.map(x => ({ a: x.item, b: x.motivo })), ['a', 'b'])] : [], dg.sera_removido.length)\n    + sec('Já está certo (não muda)', '#15803d', dg.ja_esta_certo.length ? ['<ul style=\"margin:4px 0 8px 18px;padding:0;font-size:13px\">' + dg.ja_esta_certo.map(x => '<li>' + e(x) + '</li>').join('') + '</ul>'] : [], dg.ja_esta_certo.length)\n    + (dg.observacoes || []).map(o => '<p style=\"margin:4px 0;font-size:13px;color:#555\">' + e(o) + '</p>').join('');\n};\nconst blocoClonado = (c) => {\n  const e = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const li = (t) => '<li style=\"margin:2px 0\">' + t + '</li>';\n  const wifi = (c.wifi || []).length ? (c.wifi || []).map(w => li('<b>' + e(w.nome) + '</b> — ' + (w.ativo ? 'ligada' : 'desligada') + (w.vlan ? ', VLAN ' + e(w.vlan) : '') + (w.seguranca ? ', ' + e(w.seguranca) : '') + (w.fica ? '' : ' <span style=\"color:#b00020\">→ será DESLIGADA (a VLAN dela não será mantida)</span>'))).join('') : li('nenhuma');\n  return '<h3 style=\"font-size:15px;margin:16px 0 6px\">O que será copiado da unidade modelo</h3>'\n    + '<p style=\"margin:4px 0\"><b>Redes Wi-Fi</b></p><ul style=\"margin:4px 0 8px 18px;padding:0\">' + wifi + '</ul>'\n    + '<ul style=\"margin:4px 0 8px 18px;padding:0\">'\n    + li('Firewall: ' + e(c.firewall_l3) + ' regra(s) L3 e ' + e(c.firewall_l7) + ' regra(s) L7')\n    + li('Traffic shaping: ' + e(c.shaping) + ' regra(s)')\n    + li('SD-WAN: ' + e(c.sdwan))\n    + li('Segurança: filtro de conteúdo com ' + e(c.filtro_categorias) + ' categoria(s) bloqueada(s); IDS/IPS ' + e(c.ids) + '; AMP ' + e(c.amp))\n    + li('Group policies: ' + e((c.group_policies || []).join(', ') || 'nenhuma'))\n    + li('Port forwarding / NAT 1:1: ' + e(c.port_forwarding) + ' / ' + e(c.nat) + ' (IPs ajustados para as faixas novas)')\n    + li('VPN: spoke nos mesmos ' + e(c.hubs) + ' hub(s) da unidade modelo')\n    + '</ul>'\n    + '<p style=\"margin:4px 0\"><b>Não será copiado</b></p><ul style=\"margin:4px 0 8px 18px;padding:0\">' + ((c.removidas || []).length ? c.removidas.map(r => li(e(r))).join('') : li('nada')) + '</ul>';\n};\nconst tabelaVlans = (vlans) => '<table style=\"border-collapse:collapse;width:100%;font-size:13px;margin:8px 0\"><tr style=\"background:#00223F;color:#fff\"><th style=\"padding:7px;text-align:left\">Rede (VLAN)</th><th style=\"padding:7px;text-align:left\">Faixa de IPs</th><th style=\"padding:7px;text-align:left\">Gateway</th><th style=\"padding:7px;text-align:right\">IPs</th></tr>' + vlans.map(v => '<tr><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.nome) + ' (' + esc(v.vlan) + ')' + (v.nova ? ' · <b style=\"color:#0A82E0\">nova</b>' : '') + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.subnet) + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb\">' + esc(v.gateway) + '</td><td style=\"padding:7px;border-bottom:1px solid #e5e7eb;text-align:right\">' + esc(v.ips_utilizaveis) + '</td></tr>').join('') + '</table>';\nconst resumoPlano = (pl, motivo) => '<div style=\"font-size:15px;margin-bottom:10px\">Unidade: <b>' + esc(pl.unidade) + '</b> · Bloco: <b>' + esc(pl.bloco) + '</b> · Equipamento principal (MX): <b>' + esc(pl.nome_mx) + '</b></div>'\n  + (motivo ? '<div style=\"background:#EEF6FD;border-left:4px solid #0A82E0;padding:12px 14px;margin:10px 0;font-size:14px\"><b>Por que:</b> ' + esc(motivo) + '</div>' : '')\n  + '<p><b>O que vai acontecer:</b></p><ol style=\"font-size:14px\">' + (pl.reaplicar_network_id ? '<li><b>Não cria rede nova:</b> corrige a network <b>' + esc(pl.unidade) + '</b> que já existe (pedido ' + esc(pl.pedido_original || '') + '), aplicando de novo só o que estiver diferente do plano.</li>' : '<li>Criar a rede <b>' + esc(pl.unidade) + '</b> copiando todas as configurações da unidade <b>' + esc(pl.modelo) + '</b> (firewall, prioridade de tráfego, Wi-Fi, segurança).</li>') + '<li>Regras que apontam para IPs da unidade modelo (preferências de WAN, port forwarding, NAT, rotas e firewall) são ajustadas para as faixas novas; regras de host específico do modelo são removidas e listadas no retorno.</li><li>Trocar as faixas de IP copiadas pelas faixas da nova unidade (tabela abaixo) e apagar as reservas de IP que eram da unidade modelo.</li>' + ((pl.vlans_removidas || []).length ? '<li>Não manter as VLANs que a unidade não precisa (removidas da cópia): <b>' + esc(pl.vlans_removidas.map(v => v.nome + ' (' + v.vlan + ')').join(', ')) + '</b>. As redes Wi-Fi ligadas a elas ficam desligadas.</li>' : '') + ((pl.vlans || []).some(v => v.nova) ? '<li>Criar as VLANs novas: <b>' + esc(pl.vlans.filter(v => v.nova).map(v => v.nome + ' (' + v.vlan + ')').join(', ')) + '</b>.</li>' : '') + '<li>Ligar a VPN da unidade com os mesmos hubs e as mesmas redes compartilhadas da unidade modelo.</li>' + (pl.seriais && pl.seriais.length ? '<li>Adicionar os equipamentos ' + esc(pl.seriais.join(', ')) + ' à nova rede.</li>' : '<li>Os equipamentos serão adicionados depois, por um link seguro enviado por e-mail (o número de série não passa pelo chat).</li>') + '</ol>'\n  + tabelaVlans(pl.vlans) + (pl.diagnostico ? blocoDiagnostico(pl.diagnostico) : (pl.clonado ? blocoClonado(pl.clonado) : ''))\n  + '<table style=\"border-collapse:collapse;width:100%;font-size:14px;margin:8px 0\"><tr><td style=\"padding:8px 12px;background:#f5f8fc;width:32%;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Impacto nas outras unidades</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Nenhum. É uma rede nova; a unidade modelo não é alterada.</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Riscos</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Regras de firewall ou rotas copiadas que citam IPs da unidade modelo precisam ser revisadas (o resultado lista quais).</td></tr><tr><td style=\"padding:8px 12px;background:#f5f8fc;font-weight:bold;color:#00223F;border-bottom:1px solid #e5e7eb\">Como desfazer</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb\">Excluir a rede nova no Dashboard (Network-wide › General › Delete network). Sem equipamentos ligados, não há impacto.</td></tr></table>';\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font-family:Arial,sans-serif;max-width:720px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst BASE = \"<N8N_BASE_URL>\";\n\nconst vl = seguro('Aplica VLANs e Wi-Fi');\nconst prep = seguro('Prepara VLANs');\nconst vlErros = vl.map((x, i) => x.error ? (prep[i] || {}).rotulo + ': ' + String(x.error.message || '').slice(0, 120) : null).filter(Boolean);\nconst ssidOff = prep.filter((p, i) => p.tipo === 'ssid' && vl[i] && !vl[i].error).map(p => p.rotulo);\nconst vpn = seguro('Configura AutoVPN')[0] || {};\nconst vpnErro = vpn.error ? String(vpn.error.message || '').slice(0, 200) : '';\nconst cl = seguro('Adiciona equipamentos')[0];\nconst clErro = cl && cl.error ? String(cl.error.message || '').slice(0, 200) : '';\nconst fw = (seguro('Lê firewall da rede nova')[0] || {}).body || {};\nconst prefixosModelo = [...new Set(pl.vlans.concat(pl.vlans_removidas || []).map(v => v.subnet_modelo).filter(Boolean).map(s => String(s).split('.').slice(0, 3).join('.') + '.'))];\nconst revisar = (fw.rules || []).filter(r => prefixosModelo.some(p => String(r.srcCidr + ' ' + r.destCidr).includes(p))).map(r => (r.comment || 'regra sem comentário') + ' (' + r.policy + ' ' + r.srcCidr + ' → ' + r.destCidr + ')');\nconst pend = [];\nconst notas = ((seguro('Prepara VLANs')[0] || {}).notas) || [];\nif (notas.length) pend.push('Ajustes automáticos: ' + notas.join('; ') + '.');\nconst foraVpn = ((seguro('Prepara AutoVPN')[0] || {}).vlans_fora_da_vpn) || [];\nif (foraVpn.length) pend.push('VLANs fora da VPN por erro na faixa: ' + foraVpn.join(', ') + '. Peça ao Meraki Pulse para corrigir a unidade.');\nif (vlErros.length) pend.push('Falhas em VLANs/Wi-Fi: ' + vlErros.join('; '));\nif (ssidOff.length) pend.push('Conferir: ' + ssidOff.join('; ') + '.');\nif (vpnErro) pend.push('AutoVPN não configurado: ' + vpnErro);\nif (clErro) pend.push('Equipamentos não adicionados: ' + clErro);\nif (revisar.length) pend.push('Regras de firewall que citam IPs da unidade modelo (revisar): ' + revisar.slice(0, 10).join('; '));\npend.push('Cadastrar a unidade na planilha Meraki_SLA_Database (operadoras, banda contratada, circuito e horário).');\nif (!(pl.seriais || []).length) pend.push('Adicionar os equipamentos pelo link seguro (peça ao Meraki Pulse: \"gerar link para associar equipamentos em ' + pl.unidade + '\") e nomear o MX como ' + pl.nome_mx + '.');\nelse pend.push('Nomear o MX como ' + pl.nome_mx + ' e os APs no padrão das unidades.');\npend.push('Fazer o primeiro backup da unidade depois de ativar (peça ao Meraki Pulse).');\nconst status = erroCriar ? 'erro' : (vlErros.length || vpnErro || clErro ? 'criada_com_pendencias' : 'criada');\nconst titulo = erroCriar ? 'Não criada: o Meraki recusou a criação' : 'Unidade ' + pl.unidade + (pl.reaplicar_network_id ? ' corrigida' : ' criada') + (status === 'criada_com_pendencias' ? ' (com pendências)' : '');\nconst corpo = erroCriar\n  ? '<p><b>Nada foi criado.</b> Motivo informado pela API:</p><p style=\"background:#fdf2f2;padding:10px 12px;font-size:13px\">' + esc(erroCriar) + '</p>'\n  : '<p>A rede <b>' + esc(pl.unidade) + '</b> foi criada a partir de <b>' + esc(pl.modelo) + '</b>, com o bloco <b>' + esc(pl.bloco) + '</b>.</p>' + tabelaVlans(pl.vlans) + (pl.diagnostico ? blocoDiagnostico(pl.diagnostico) : (pl.clonado ? blocoClonado(pl.clonado) : '')) + '<p><b>Próximos passos:</b></p><ul style=\"font-size:14px\">' + pend.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';\nconst resultado = erroCriar ? 'erro: ' + erroCriar : status + (pend.length ? ' | pendências: ' + pend.join(' | ') : '');\nreturn [{ json: { solicitacao_id: a.solicitacao_id, status, network_id_criada: nova.id || '', resultado: resultado.slice(0, 1500), decidido_em: $now.setZone('America/Sao_Paulo').toISO(), html: pagina((erroCriar ? '✖ ' : '✔ ') + esc(titulo), corpo), titulo, corpo, unidade: pl.unidade } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "e30e8451-b0ea-447c-a392-ac420cca2c47",
+      "name": "Registra resultado",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3740,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_provisionamentos"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Resultado').first().json.solicitacao_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Resultado').first().json.status }}",
+            "network_id_criada": "={{ $('Resultado').first().json.network_id_criada }}",
+            "resultado": "={{ $('Resultado').first().json.resultado }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "network_id_criada",
+              "displayName": "network_id_criada",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "9a89204c-e9d2-4791-808b-dbf02cf26df7",
+      "name": "Responde resultado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3960,
+        600
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Resultado').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "bd296195-4e72-4103-95da-e0731a2b9d3f",
+      "name": "Monta e-mail de resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        600
+      ],
+      "parameters": {
+        "jsCode": "const p = $('Resultado').first().json;\nconst REMETENTE = '<EMAIL>';\nconst NOME = 'Automação Infra';\nconst APROVADOR = '<EMAIL>, <EMAIL>';\n// ---------- Relatório pós-aprovação: o que deu certo, o que não deu e como resolver ----------\nconst seguro = (nome) => { try { return $(nome).all().map(i => i.json); } catch (e) { return []; } };\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst av = seguro('Avalia confirmação')[0] || {};\nconst pl = av.plano || {};\nconst corr = !!pl.reaplicar_network_id;\nconst prvOriginal = pl.pedido_original || p.solicitacao_id;\nconst erroDe = (x) => { const e = x.error || {}; let t = String(e.description || ''); if (!t) { const mm = String(e.message || '').match(/\"errors\\\\?\":\\[\\\\?\"(.+?)\\\\?\"\\]/); t = mm ? mm[1] : String(e.message || 'erro sem detalhe'); } return t.replace(/\\\\\"/g, '\"').slice(0, 300); };\nconst ok = [], falhou = [];\nconst cria = seguro('Cria a rede (clone)')[0];\nif (!corr && cria) (cria.error ? falhou : ok).push({ passo: 'Criar a network clonando ' + (pl.modelo || 'a unidade modelo'), erro: cria.error ? erroDe(cria) : '' });\nconst prep = seguro('Prepara VLANs'), vl = seguro('Aplica VLANs e Wi-Fi');\nprep.forEach((x, i) => { if (!x || !x.rotulo) return; const r = vl[i]; if (!r) { falhou.push({ passo: x.rotulo, erro: 'não executado (passo anterior falhou)' }); return; } (r.error ? falhou : ok).push({ passo: x.rotulo, erro: r.error ? erroDe(r) : '' }); });\nconst pv = seguro('Prepara AutoVPN')[0] || {};\nconst vpn = seguro('Configura AutoVPN')[0];\nif (vpn) (vpn.error ? falhou : ok).push({ passo: 'Configurar AutoVPN como spoke' + ((pv.vlans_fora_da_vpn || []).length ? ' (sem as VLANs ' + pv.vlans_fora_da_vpn.join(', ') + ')' : ''), erro: vpn.error ? erroDe(vpn) : '' });\nelse if (prep.length) falhou.push({ passo: 'Configurar AutoVPN como spoke', erro: 'não executado' });\nconst cl = seguro('Adiciona equipamentos')[0];\nif (cl) (cl.error ? falhou : ok).push({ passo: 'Associar equipamentos', erro: cl.error ? erroDe(cl) : '' });\nconst notas = ((prep[0] || {}).notas || []);\nconst situacao = (p.status === 'erro' || (!ok.length && falhou.length)) ? 'Falhou' : (falhou.length ? 'Parcial' : 'Concluído');\nconst cor = { 'Concluído': '#188038', 'Parcial': '#b45309', 'Falhou': '#b3261e' }[situacao];\nconst dica = (t) => /fixed IP address .* is not in the subnet/i.test(t) ? 'A VLAN ficou com IPs fixos herdados da unidade modelo fora da faixa nova, e isso trava o AutoVPN. A correção agora realoca esses IPs para dentro da faixa; rodar a correção de novo resolve.'\n  : /does not apply to any configured subnets/i.test(t) ? 'Ainda havia uma regra herdada da unidade modelo apontando para um IP antigo. O fluxo remove essas regras e espera o Meraki processar; rodar a correção de novo resolve.'\n  : /Unrecognized subnet|subnet/i.test(t) ? 'A VPN tentou anunciar uma faixa que ainda não existe na rede (depende da VLAN acima). Resolve junto com a correção da VLAN.'\n  : /not executado|não executado/i.test(t) ? 'Depende de um passo anterior que falhou.'\n  : /already|exists|in use/i.test(t) ? 'O item já existe ou está em uso; a revisão mostra se ainda há diferença.'\n  : 'Rodar a revisão para ver o estado atual e submeter a correção.';\nconst td = 'padding:6px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top;font-size:13px';\nconst linhasOk = ok.map(x => '<tr><td style=\"' + td + ';color:#188038\">✔</td><td style=\"' + td + '\">' + esc(x.passo) + '</td></tr>').join('');\nconst linhasFalha = falhou.map(x => '<tr><td style=\"' + td + ';color:#b3261e\">✖</td><td style=\"' + td + '\"><b>' + esc(x.passo) + '</b><br><span style=\"color:#6b7280\">Erro do Meraki: ' + esc(x.erro) + '</span><br><span>Como resolver: ' + esc(dica(x.erro)) + '</span></td></tr>').join('');\nconst comoRodar = falhou.length || p.status === 'erro'\n  ? '<h3 style=\"font-size:15px;margin:16px 0 6px\">Como rodar de novo</h3><ol style=\"margin:4px 0 8px 18px;padding:0;font-size:13px\">'\n    + '<li>No chat do <b>Meraki Pulse</b>, peça: <i>\"revisar a unidade ' + esc(pl.unidade || p.unidade) + ' (' + esc(prvOriginal) + ')\"</i>.</li>'\n    + '<li>Ele mostra o diagnóstico atual (o que já está certo, o que falta alterar, criar ou remover). Nada é enviado nessa etapa.</li>'\n    + '<li>Com o seu \"sim\", ele envia um novo e-mail de aprovação. A correção só mexe no que ainda está diferente do plano; o que deu certo não é refeito.</li></ol>'\n  : '<h3 style=\"font-size:15px;margin:16px 0 6px\">Próximos passos</h3><ul style=\"margin:4px 0 8px 18px;padding:0;font-size:13px\"><li>Associar os equipamentos pelo link seguro (peça ao Meraki Pulse: \"gerar link para associar equipamentos em ' + esc(pl.unidade || p.unidade) + '\").</li><li>Cadastrar a unidade na planilha Meraki_SLA_Database.</li><li>Fazer o backup zero (peça ao Meraki Pulse: \"backup de ' + esc(pl.unidade || p.unidade) + '\").</li></ul>';\nconst html = '<div style=\"font-family:Arial,sans-serif;max-width:720px;color:#1f2937;line-height:1.45\">'\n  + '<img src=\"' + '<URL>' + '\" alt=\"<EMPRESA>\" width=\"200\" style=\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\">'\n  + '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase\">Retorno pós-aprovação · ' + (corr ? 'Correção de unidade' : 'Nova unidade') + ' na rede Meraki</div>'\n  + '<h2 style=\"margin:4px 0 8px;color:' + cor + '\">' + situacao + ': ' + esc(pl.unidade || p.unidade) + '</h2>'\n  + '<p style=\"margin:4px 0 12px;font-size:14px\"><b>' + ok.length + '</b> passo(s) deram certo · <b style=\"color:' + (falhou.length ? '#b3261e' : '#188038') + '\">' + falhou.length + '</b> não deram certo.</p>'\n  + (falhou.length ? '<h3 style=\"font-size:15px;margin:16px 0 6px;color:#b3261e\">O que não deu certo</h3><table style=\"border-collapse:collapse;width:100%\">' + linhasFalha + '</table>' : '')\n  + comoRodar\n  + (ok.length ? '<h3 style=\"font-size:15px;margin:16px 0 6px;color:#188038\">O que deu certo</h3><table style=\"border-collapse:collapse;width:100%\">' + linhasOk + '</table>' : '')\n  + (notas.length ? '<h3 style=\"font-size:15px;margin:16px 0 6px\">Ajustes automáticos feitos</h3><ul style=\"margin:4px 0 8px 18px;padding:0;font-size:13px\">' + notas.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '')\n  + '<hr style=\"border:0;border-top:1px solid #e5e7eb\"><p style=\"font-size:11px;color:#9ca3af\">Pedido ' + esc(p.solicitacao_id) + (corr ? ' (correção do ' + esc(prvOriginal) + ')' : '') + ' · status ' + esc(p.status) + (p.network_id_criada ? ' · network ' + esc(p.network_id_criada) : '') + ' · Bloco ' + esc(pl.bloco || '') + '</p></div>';\nconst b64 = t => Buffer.from(t, 'utf8').toString('base64');\nconst assunto = '[' + situacao + '] ' + (corr ? 'Correção da unidade ' : 'Nova unidade ') + (pl.unidade || p.unidade) + ' · ' + p.solicitacao_id + (falhou.length ? ' · ' + falhou.length + ' item(ns) pendente(s)' : '');\n// Logo embutido no e-mail (inline, Content-ID): aparece mesmo quando o cliente bloqueia imagens externas\nconst LOGO_URL = '<URL>';\nconst LOGO_B64 = '<BASE64_BLOB>';\nconst BND = 'empresa_' + Date.now().toString(36);\nconst linhas76 = s => s.match(/.{1,76}/g).join('\\r\\n');\nconst mime = ['From: =?UTF-8?B?' + b64(NOME) + '?= <' + REMETENTE + '>', 'To: ' + APROVADOR, 'Reply-To: ' + REMETENTE, 'Subject: =?UTF-8?B?' + b64(assunto) + '?=', 'MIME-Version: 1.0', 'Content-Type: multipart/related; boundary=\"' + BND + '\"',\n  '',\n  '--' + BND,\n  'Content-Type: text/html; charset=UTF-8',\n  'Content-Transfer-Encoding: base64',\n  '',\n  linhas76(b64(html.split(LOGO_URL).join('cid:logo-<EMPRESA>'))),\n  '--' + BND,\n  'Content-Type: image/png; name=\"<EMPRESA>.png\"',\n  'Content-Transfer-Encoding: base64',\n  'Content-ID: <logo-<EMPRESA>>',\n  'Content-Disposition: inline; filename=\"<EMPRESA>.png\"',\n  '',\n  linhas76(LOGO_B64),\n  '--' + BND + '--',\n  ''].join('\\r\\n');\nreturn [{ json: { raw: Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '') } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "bb102864-4888-4094-bdd5-38c7144bec40",
+      "name": "Envia e-mail de resultado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4400,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<URL>",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "34822fc2-5444-47ed-a2dc-2a0daf113a52",
+      "name": "Registra rejeição",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        800
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_provisionamentos"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Avalia confirmação').first().json.solicitacao_id }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pendente"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "rejeitado",
+            "decidido_em": "={{ $now.setZone('America/Sao_Paulo').toISO() }}",
+            "resultado": "Rejeitado pelo aprovador. Nada foi criado."
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decidido_em",
+              "displayName": "decidido_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "fd19c1df-e591-464c-924a-90c4b5986931",
+      "name": "Responde página",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1320,
+        850
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Avalia confirmação').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "65eaa971-c692-4f74-8145-6b51c9edeb6a",
+      "name": "Lê Wi-Fi da rede nova",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1870,
+        340
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Rede alvo').first().json.id }}/wireless/ssids",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "b5acbde9-882f-4e81-838f-6971672d299b",
+      "name": "Pedido anterior",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        990,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_provisionamentos"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "solicitacao_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Recebe pedido do agente').first().json.solicitacao_id || '-' }}"
+            },
+            {
+              "keyName": "unidade",
+              "condition": "eq",
+              "keyValue": "={{ $('Recebe pedido do agente').first().json.unidade_nome || '-' }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "74afcb0f-38e7-4d1c-9ebe-da4e7782b306",
+      "name": "É correção?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1430,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4290c498-4648-47d5-b70e-e541fb57a4bb",
+              "leftValue": "={{ !!$('Avalia confirmação').first().json.plano.reaplicar_network_id }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "0ed9fd02-71b0-47e5-91db-5b00ffb1df7b",
+      "name": "Rede alvo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        220
+      ],
+      "parameters": {
+        "jsCode": "// Rede onde as configurações serão aplicadas: a recém-criada (clone) ou a existente (correção)\nconst pl = $('Avalia confirmação').first().json.plano;\nif (pl.reaplicar_network_id) return [{ json: { id: pl.reaplicar_network_id, correcao: true } }];\nconst cr = $('Cria a rede (clone)').first().json || {};\nreturn [{ json: { id: (cr.body || {}).id, correcao: false } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "43733685-aa20-4c9b-bc8c-339022471a35",
+      "name": "Monta leituras de dependências",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1930,
+        220
+      ],
+      "parameters": {
+        "jsCode": "// Lê da rede alvo tudo o que pode apontar para IPs da unidade modelo e travar a troca de faixa das VLANs\nconst alvo = $('Rede alvo').first().json;\nconst api = 'https://api.meraki.com/api/v1/networks/' + alvo.id;\nreturn [['vlans', '/appliance/vlans'], ['uplink_selection', '/appliance/trafficShaping/uplinkSelection'], ['port_forwarding', '/appliance/firewall/portForwardingRules'], ['nat_1_1', '/appliance/firewall/oneToOneNatRules'], ['nat_1_n', '/appliance/firewall/oneToManyNatRules'], ['static_routes', '/appliance/staticRoutes'], ['firewall_l3', '/appliance/firewall/l3FirewallRules']]\n  .map(([chave, p]) => ({ json: { chave, url: api + p } }));"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "d8fc5fa0-1848-4589-8349-8dfab5e3a5fa",
+      "name": "Lê dependências",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2040,
+        220
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 2,
+              "batchInterval": 400
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "4be2b6e2-65de-414d-8c02-f2b98d780bb0",
+      "name": "Leituras do modelo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// Lê a unidade modelo para mostrar, em linguagem simples, tudo o que será copiado\nconst pl = JSON.parse($('Planeja').first().json.plano_json);\nconst api = 'https://api.meraki.com/api/v1/networks/' + pl.modelo_network_id;\nconst lista = [['vlans', '/appliance/vlans'], ['ssids', '/wireless/ssids'], ['firewall_l3', '/appliance/firewall/l3FirewallRules'], ['firewall_l7', '/appliance/firewall/l7FirewallRules'], ['shaping', '/appliance/trafficShaping/rules'], ['uplink', '/appliance/trafficShaping/uplinkSelection'], ['filtro', '/appliance/contentFiltering'], ['ids', '/appliance/security/intrusion'], ['amp', '/appliance/security/malware'], ['port_forwarding', '/appliance/firewall/portForwardingRules'], ['nat_1_1', '/appliance/firewall/oneToOneNatRules'], ['group_policies', '/groupPolicies'], ['vpn', '/appliance/vpn/siteToSiteVpn']];\nconst itens = lista.map(([chave, p]) => ({ json: { chave, url: api + p } }));\n// Correção/diagnóstico: lê também a configuração ATUAL da rede já criada, para comparar com o plano\nif (pl.reaplicar_network_id) {\n  const alvo = 'https://api.meraki.com/api/v1/networks/' + pl.reaplicar_network_id;\n  [['alvo_vlans', '/appliance/vlans'], ['alvo_ssids', '/wireless/ssids'], ['alvo_uplink', '/appliance/trafficShaping/uplinkSelection'], ['alvo_vpn', '/appliance/vpn/siteToSiteVpn'], ['alvo_firewall_l3', '/appliance/firewall/l3FirewallRules'], ['alvo_port_forwarding', '/appliance/firewall/portForwardingRules'], ['alvo_nat_1_1', '/appliance/firewall/oneToOneNatRules'], ['alvo_rotas', '/appliance/staticRoutes'], ['alvo_devices', '/devices']].forEach(([chave, p]) => itens.push({ json: { chave, url: alvo + p } }));\n}\nreturn itens;"
+      }
+    },
+    {
+      "id": "4b7c684d-4ccb-4cc1-88b4-bcc202f9be26",
+      "name": "Lê modelo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -100
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 2,
+              "batchInterval": 400
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "d9056289-08c4-40c1-9a6f-c859df30426a",
+      "name": "Resume o que será clonado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -100
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "jsCode": "// Resume o que será copiado da unidade modelo (e o que não será), para o e-mail e para o agente\nconst p = $('Planeja').first().json;\nconst pl = JSON.parse(p.plano_json);\nconst L = $('Leituras do modelo').all().map(i => i.json), R = $('Lê modelo').all().map(i => i.json);\nconst d = {}; L.forEach((l, i) => { const r = R[i] || {}; d[l.chave] = (r.error || r.body === undefined) ? null : r.body; });\nconst ip2n = s => String(s).split('.').reduce((a, o) => a * 256 + Number(o), 0);\nconst faixasModelo = (Array.isArray(d.vlans) ? d.vlans : []).map(v => { const m = String(v.subnet || '').match(/^(\\d+\\.\\d+\\.\\d+\\.\\d+)\\/(\\d+)$/); if (!m) return null; const t = 2 ** (32 - +m[2]); const ini = Math.floor(ip2n(m[1]) / t) * t; return { ini, fim: ini + t - 1 }; }).filter(Boolean);\nconst ipDoModelo = (txt) => { const m = String(txt).match(/^(\\d+\\.\\d+\\.\\d+\\.\\d+)/); if (!m) return false; const n = ip2n(m[1]); return faixasModelo.some(f => n >= f.ini && n <= f.fim); };\nconst removidasVlan = new Set((pl.vlans_removidas || []).map(v => Number(v.vlan)));\nconst ssids = (Array.isArray(d.ssids) ? d.ssids : []).filter(s => !/^Unconfigured SSID/i.test(s.name || ''));\nconst wifi = ssids.map(s => ({ nome: s.name, ativo: !!s.enabled, seguranca: s.authMode || '', vlan: s.useVlanTagging ? s.defaultVlanId : null, fica: !(s.enabled && s.useVlanTagging && removidasVlan.has(Number(s.defaultVlanId))) }));\nconst semDefault = (rules) => (rules || []).filter(r => !/^Default rule$/i.test(String(r.comment || '')));\nconst us = d.uplink || {};\nconst prefs = [].concat(us.wanTrafficUplinkPreferences || [], us.vpnTrafficUplinkPreferences || []);\nconst hostPrefs = prefs.filter(pr => (JSON.stringify(pr).match(/\\d+\\.\\d+\\.\\d+\\.\\d+\\/32/g) || []).some(ipDoModelo));\nconst removidas = [];\nhostPrefs.forEach(pr => removidas.push('preferência de WAN para host da unidade modelo (' + (JSON.stringify(pr).match(/\\d+\\.\\d+\\.\\d+\\.\\d+\\/32/g) || []).join(', ') + ')'));\n(pl.vlans_removidas || []).forEach(v => removidas.push('VLAN ' + v.nome + ' (' + v.vlan + ')'));\nconst reservas = (Array.isArray(d.vlans) ? d.vlans : []).reduce((n, v) => n + (v.reservedIpRanges || []).length + Object.keys(v.fixedIpAssignments || {}).length, 0);\nif (reservas) removidas.push(reservas + ' reserva(s)/IP(s) fixo(s) de DHCP da unidade modelo');\nconst clonado = {\n  wifi,\n  firewall_l3: semDefault((d.firewall_l3 || {}).rules).length,\n  firewall_l7: ((d.firewall_l7 || {}).rules || []).length,\n  shaping: ((d.shaping || {}).rules || []).length,\n  sdwan: 'WAN principal ' + (us.defaultUplink || 's/d') + (us.loadBalancingEnabled ? ', balanceamento ligado' : '') + (us.activeActiveAutoVpnEnabled ? ', AutoVPN ativo-ativo' : '') + ((us.failoverAndFailback && us.failoverAndFailback.immediate && us.failoverAndFailback.immediate.enabled) ? ', failover imediato' : '') + ', ' + (prefs.length - hostPrefs.length) + ' preferência(s) de tráfego',\n  filtro_categorias: ((d.filtro || {}).blockedUrlCategories || []).length,\n  ids: (d.ids || {}).mode || 's/d',\n  amp: (d.amp || {}).mode || 's/d',\n  port_forwarding: ((d.port_forwarding || {}).rules || []).length,\n  nat: ((d.nat_1_1 || {}).rules || []).length,\n  group_policies: (Array.isArray(d.group_policies) ? d.group_policies : []).map(g => g.name),\n  hubs: ((d.vpn || {}).hubs || []).length,\n  removidas\n};\n\n// ---------- Diagnóstico da rede já criada (correção): o que está certo, o que será alterado, criado ou removido ----------\nlet diagnostico = null;\nif (pl.reaplicar_network_id && d.alvo_vlans !== undefined) {\n  const bl = (() => { const m = String(pl.bloco).match(/^(\\d+\\.\\d+\\.\\d+\\.\\d+)\\/(\\d+)$/); const t = 2 ** (32 - +m[2]); const ini = Math.floor(ip2n(m[1]) / t) * t; return { ini, fim: ini + t - 1 }; })();\n  const noBloco = (txt) => { const m = String(txt).match(/(\\d+\\.\\d+\\.\\d+\\.\\d+)/); return m ? (ip2n(m[1]) >= bl.ini && ip2n(m[1]) <= bl.fim) : true; };\n  const ipsFora = (obj) => (JSON.stringify(obj || '').match(/\\d+\\.\\d+\\.\\d+\\.\\d+(\\/\\d+)?/g) || []).filter(x => !noBloco(x) && (ipDoModelo(x) || /^10\\.180\\./.test(x)));\n  const ok = [], alterar = [], criar = [], remover = [], obs = [];\n  const atuais = Array.isArray(d.alvo_vlans) ? d.alvo_vlans : [];\n  if (d.alvo_vlans === null) obs.push('Não foi possível ler as VLANs atuais da rede (a rede pode estar sem MX ou com VLANs desativadas).');\n  const porId = {}; atuais.forEach(v => porId[String(v.id)] = v);\n  pl.vlans.forEach(v => {\n    const a = porId[String(v.vlan)];\n    if (!a) { criar.push({ item: 'VLAN ' + v.vlan + ' ' + v.nome, detalhe: v.subnet + ' (gateway ' + v.gateway + ')' }); return; }\n    const dif = [];\n    if (a.subnet !== v.subnet) dif.push('faixa ' + a.subnet + ' → ' + v.subnet);\n    if (a.applianceIp !== v.gateway) dif.push('gateway ' + a.applianceIp + ' → ' + v.gateway);\n    if (String(a.name) !== String(v.nome)) dif.push('nome ' + a.name + ' → ' + v.nome);\n    const fixos = Object.keys(a.fixedIpAssignments || {}).length + (a.reservedIpRanges || []).length;\n    if (fixos && a.subnet !== v.subnet) dif.push(fixos + ' IP(s) fixo(s) herdados do modelo serão realocados para a faixa nova (reservas de faixa apagadas)');\n    const fx = (() => { const m = String(v.subnet).match(/^(\\d+\\.\\d+\\.\\d+\\.\\d+)\\/(\\d+)$/); const t = 2 ** (32 - +m[2]); const ini = Math.floor(ip2n(m[1]) / t) * t; return { ini, fim: ini + t - 1 }; })();\n    const foraFx = Object.values(a.fixedIpAssignments || {}).map(f => f.ip).concat((a.reservedIpRanges || []).map(r => r.start)).filter(ip => { const n = ip2n(ip); return n < fx.ini || n > fx.fim; });\n    if (a.subnet === v.subnet && foraFx.length) dif.push(foraFx.length + ' IP(s) fixo(s)/reserva(s) da unidade modelo fora da faixa (' + foraFx.join(', ') + ') serão realocados para a faixa nova');\n    if (dif.length) alterar.push({ item: 'VLAN ' + v.vlan + ' ' + v.nome, hoje: a.subnet + ' gw ' + a.applianceIp, vai_ficar: v.subnet + ' gw ' + v.gateway, detalhe: dif.join('; ') });\n    else ok.push('VLAN ' + v.vlan + ' ' + v.nome + ' ' + v.subnet);\n  });\n  const planejadas = new Set(pl.vlans.map(v => String(v.vlan)));\n  atuais.filter(a => !planejadas.has(String(a.id))).forEach(a => remover.push({ item: 'VLAN ' + a.id + ' ' + a.name + ' (' + a.subnet + ')', motivo: 'não faz parte do plano da unidade' }));\n  // Wi-Fi: o mesmo do modelo, desligando o que dependia de VLAN não mantida\n  const ssA = (Array.isArray(d.alvo_ssids) ? d.alvo_ssids : []).filter(s => !/^Unconfigured SSID/i.test(s.name || ''));\n  wifi.forEach(wm => {\n    const a = ssA.find(s => s.name === wm.nome);\n    const deveLigado = wm.ativo && wm.fica;\n    if (!a) { if (deveLigado) criar.push({ item: 'Wi-Fi ' + wm.nome, detalhe: 'ligada' + (wm.vlan ? ', VLAN ' + wm.vlan : '') }); return; }\n    const dif = [];\n    if (!!a.enabled !== deveLigado) dif.push((a.enabled ? 'ligada' : 'desligada') + ' → ' + (deveLigado ? 'ligada' : 'desligada'));\n    if (deveLigado && wm.vlan && a.useVlanTagging && Number(a.defaultVlanId) !== Number(wm.vlan)) dif.push('VLAN ' + a.defaultVlanId + ' → ' + wm.vlan);\n    if (dif.length) alterar.push({ item: 'Wi-Fi ' + wm.nome, hoje: a.enabled ? 'ligada' : 'desligada', vai_ficar: deveLigado ? 'ligada' : 'desligada', detalhe: dif.join('; ') });\n    else ok.push('Wi-Fi ' + wm.nome + ' (' + (a.enabled ? 'ligada' : 'desligada') + ')');\n  });\n  // SD-WAN: preferências que apontam para IPs fora do bloco (herdadas do modelo)\n  const ua = d.alvo_uplink || {};\n  const prefsA = [].concat(ua.wanTrafficUplinkPreferences || [], ua.vpnTrafficUplinkPreferences || []);\n  const prefsRuins = prefsA.filter(pr => ipsFora(pr).length);\n  if (prefsRuins.length) prefsRuins.forEach(pr => { const ips = ipsFora(pr); const host = ips.every(x => /\\/32$/.test(x)); (host ? remover : alterar).push(host ? { item: 'Preferência de WAN para ' + ips.join(', '), motivo: 'aponta para máquina da unidade modelo (' + pl.modelo + '), não existe em ' + pl.unidade } : { item: 'Preferência de WAN (' + ips.join(', ') + ')', hoje: ips.join(', '), vai_ficar: 'faixa equivalente no bloco ' + pl.bloco, detalhe: 'IP herdado do modelo traduzido para a faixa nova' }); });\n  else ok.push('SD-WAN: ' + prefsA.length + ' preferência(s) de tráfego sem IP de outra unidade');\n  // AutoVPN\n  const va = d.alvo_vpn || {};\n  const expM = {}; ((d.vpn || {}).subnets || []).forEach(s => expM[s.localSubnet] = s.useVpn);\n  const hubsM = ((d.vpn || {}).hubs || []).map(x => x.hubId).sort().join(','), hubsA = (va.hubs || []).map(x => x.hubId).sort().join(',');\n  const subA = {}; (va.subnets || []).forEach(s => subA[s.localSubnet] = s.useVpn);\n  const faltaVpn = pl.vlans.filter(v => (expM[v.subnet_modelo] !== undefined ? expM[v.subnet_modelo] : true) && subA[v.subnet] !== true).map(v => v.nome + ' ' + v.subnet);\n  const sobraVpn = Object.keys(subA).filter(s => subA[s] && !noBloco(s));\n  if (va.mode !== 'spoke' || hubsA !== hubsM) alterar.push({ item: 'AutoVPN', hoje: 'modo ' + (va.mode || 'desligado') + ', ' + (va.hubs || []).length + ' hub(s)', vai_ficar: 'spoke com os mesmos ' + ((d.vpn || {}).hubs || []).length + ' hub(s) do modelo', detalhe: 'modo e hubs' });\n  if (faltaVpn.length) criar.push({ item: 'AutoVPN: anunciar ' + faltaVpn.length + ' VLAN(s)', detalhe: faltaVpn.join(', ') });\n  if (sobraVpn.length) remover.push({ item: 'AutoVPN: faixas fora do bloco ' + sobraVpn.join(', '), motivo: 'faixas do modelo, não pertencem à unidade' });\n  if (va.mode === 'spoke' && hubsA === hubsM && !faltaVpn.length && !sobraVpn.length) ok.push('AutoVPN spoke com os hubs certos e todas as VLANs anunciadas');\n  // Firewall, port forwarding, NAT e rotas com IP de outra unidade\n  const fwRuins = semDefault((d.alvo_firewall_l3 || {}).rules).filter(r => ipsFora([r.srcCidr, r.destCidr]).length);\n  if (fwRuins.length) alterar.push({ item: fwRuins.length + ' regra(s) de firewall L3', hoje: 'citam IPs do modelo: ' + [...new Set(fwRuins.flatMap(r => ipsFora([r.srcCidr, r.destCidr])))].slice(0, 6).join(', '), vai_ficar: 'IPs traduzidos para o bloco ' + pl.bloco + ' (hosts /32 do modelo são retirados)', detalhe: fwRuins.map(r => r.comment || r.policy).slice(0, 5).join('; ') });\n  else ok.push('Firewall L3: nenhuma regra com IP de outra unidade');\n  [['alvo_port_forwarding', 'port forwarding'], ['alvo_nat_1_1', 'NAT 1:1']].forEach(([k, nome]) => { const rr = ((d[k] || {}).rules || []).filter(r => ipsFora(r.lanIp).length); if (rr.length) alterar.push({ item: rr.length + ' regra(s) de ' + nome, hoje: rr.map(r => r.lanIp).join(', '), vai_ficar: 'IP equivalente no bloco ' + pl.bloco, detalhe: 'IP herdado do modelo' }); });\n  const rotasRuins = (Array.isArray(d.alvo_rotas) ? d.alvo_rotas : []).filter(r => ipsFora(r.gatewayIp).length);\n  if (rotasRuins.length) alterar.push({ item: rotasRuins.length + ' rota(s) estática(s)', hoje: rotasRuins.map(r => r.subnet + ' via ' + r.gatewayIp).join(', '), vai_ficar: 'gateway equivalente no bloco ' + pl.bloco, detalhe: 'gateway herdado do modelo' });\n  // Equipamentos (sem expor serial)\n  const dev = Array.isArray(d.alvo_devices) ? d.alvo_devices : [];\n  const porModelo = {}; dev.forEach(x => porModelo[x.model] = (porModelo[x.model] || 0) + 1);\n  const equipamentos = dev.length ? Object.entries(porModelo).map(([m, n]) => n + 'x ' + m).join(', ') : 'nenhum equipamento associado ainda (rede só na nuvem, sem impacto para usuários)';\n  diagnostico = { rede: pl.unidade, bloco: pl.bloco, equipamentos, ja_esta_certo: ok, sera_alterado: alterar, sera_criado: criar, sera_removido: remover, observacoes: obs };\n}\nconst texto = [\n  'Redes Wi-Fi: ' + (wifi.length ? wifi.map(w => w.nome + (w.ativo ? '' : ' (desligada)') + (w.fica ? '' : ' → será DESLIGADA (VLAN não mantida)')).join(', ') : 'nenhuma'),\n  'Firewall: ' + clonado.firewall_l3 + ' regra(s) L3 e ' + clonado.firewall_l7 + ' L7',\n  'Traffic shaping: ' + clonado.shaping + ' regra(s)',\n  'SD-WAN: ' + clonado.sdwan,\n  'Segurança: filtro de conteúdo com ' + clonado.filtro_categorias + ' categoria(s); IDS/IPS ' + clonado.ids + '; AMP ' + clonado.amp,\n  'Group policies: ' + (clonado.group_policies.join(', ') || 'nenhuma'),\n  'Port forwarding/NAT: ' + clonado.port_forwarding + ' / ' + clonado.nat + ' (IPs ajustados para as faixas novas)',\n  'VPN: spoke nos mesmos ' + clonado.hubs + ' hub(s)',\n  'NÃO copiado: ' + (removidas.join('; ') || 'nada')\n];\nconst textoDiag = diagnostico ? [\n  'Equipamentos: ' + diagnostico.equipamentos,\n  'Já está certo: ' + (diagnostico.ja_esta_certo.join('; ') || 'nada'),\n  'Será alterado: ' + (diagnostico.sera_alterado.map(x => x.item + ' (' + x.detalhe + ')').join('; ') || 'nada'),\n  'Será criado: ' + (diagnostico.sera_criado.map(x => x.item + ' (' + x.detalhe + ')').join('; ') || 'nada'),\n  'Será removido: ' + (diagnostico.sera_removido.map(x => x.item + ' (' + x.motivo + ')').join('; ') || 'nada')\n].concat(diagnostico.observacoes) : null;\nreturn [{ json: { plano_json: JSON.stringify(Object.assign({}, pl, { clonado, diagnostico })), clonado, diagnostico, texto, texto_diagnostico: textoDiag } }];"
+      }
+    },
+    {
+      "id": "89e476c5-ae10-45e9-965f-df1bcda5903e",
+      "name": "Só planejamento?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7c8fd149-c33e-4db7-8853-8b4695c2a4d7",
+              "leftValue": "={{ ['planejar', 'diagnosticar'].includes(String($('Recebe pedido do agente').first().json.acao || '').toLowerCase()) ? 'planejar' : 'seguir' }}",
+              "rightValue": "planejar",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "082437a2-d355-4e8f-a729-17e98d11b27b",
+      "name": "Resposta do planejamento",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        -300
+      ],
+      "parameters": {
+        "jsCode": "// Só planejamento: nada é enviado nem gravado\nconst p = $('Planeja').first().json;\nconst r = $('Resume o que será clonado').first().json;\nconst pl = JSON.parse(r.plano_json);\nif (r.diagnostico) {\n  return [{ json: { status: 'diagnostico', nada_foi_enviado: true, unidade: pl.unidade, network_ja_existente: true, pedido_original: pl.pedido_original, unidade_modelo: pl.modelo, bloco: pl.bloco, diagnostico: r.diagnostico, resumo: r.texto_diagnostico, proximo_passo: 'Apresente como engenheiro Meraki: equipamentos, o que já está certo, o que será alterado (hoje → vai ficar), o que será criado e o que será removido, em linguagem simples. Pergunte se confirma. Com o sim, chame provisionar_nova_unidade com acao = corrigir e o mesmo solicitacao_id (' + pl.pedido_original + ').' } }];\n}\nreturn [{ json: { status: 'planejamento', nada_foi_enviado: true, unidade: pl.unidade, nome_mx: pl.nome_mx, unidade_modelo: pl.modelo, bloco: pl.bloco, por_que_este_bloco: 'Primeiro bloco livre do tamanho pedido que não colide com nenhuma VLAN, rota ou anúncio de VPN do Meraki nem com as faixas reservadas das nuvens (GCP, Azure, Huawei).', vlans: pl.vlans.map(v => ({ vlan: v.vlan, nome: v.nome, faixa: v.subnet, gateway: v.gateway, ips: v.ips_utilizaveis, nova: !!v.nova })), vlans_nao_mantidas: (pl.vlans_removidas || []).map(v => v.nome + ' (' + v.vlan + ')'), o_que_sera_copiado: r.texto, proximo_passo: 'Mostre tudo isso ao usuário em linguagem simples e pergunte se confirma. Com o sim, chame provisionar_nova_unidade com acao = criar e os mesmos parâmetros.' } }];"
+      }
+    },
+    {
+      "id": "418d5194-fad0-4d9f-8e86-0d9a3c09f2c7",
+      "name": "Avisa o 1º aprovador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3300,
+        -320
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "<N8N_BASE_URL>",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fluxo: $('Monta e-mail de aprovação').first().json.fluxo, solicitacao_id: $('Monta e-mail de aprovação').first().json.solicitacao_id, assunto: $('Monta e-mail de aprovação').first().json.assunto, link_master: $('Monta e-mail de aprovação').first().json.link_master, html_aprovacao: $('Monta e-mail de aprovação').first().json.html_aprovacao, assinatura_novo: $('Monta e-mail de aprovação').first().json.assinatura_novo }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Recebe pedido do agente": {
+      "main": [
+        [
+          {
+            "node": "Define tamanho",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Define tamanho": {
+      "main": [
+        [
+          {
+            "node": "Inventário: próximo bloco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inventário: próximo bloco": {
+      "main": [
+        [
+          {
+            "node": "Inventário: unidade modelo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inventário: unidade modelo": {
+      "main": [
+        [
+          {
+            "node": "Redes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redes": {
+      "main": [
+        [
+          {
+            "node": "Pedido anterior",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planeja": {
+      "main": [
+        [
+          {
+            "node": "Plano válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Substitui pedidos pendentes": {
+      "main": [
+        [
+          {
+            "node": "Registra pedido pendente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra pedido pendente": {
+      "main": [
+        [
+          {
+            "node": "Monta e-mail de aprovação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta e-mail de aprovação": {
+      "main": [
+        [
+          {
+            "node": "Envia e-mail ao aprovador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envia e-mail ao aprovador": {
+      "main": [
+        [
+          {
+            "node": "Avisa o 1º aprovador",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Resposta ao agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recebe decisão": {
+      "main": [
+        [
+          {
+            "node": "Busca pedido (link)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca pedido (link)": {
+      "main": [
+        [
+          {
+            "node": "Monta página de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta página de decisão": {
+      "main": [
+        [
+          {
+            "node": "Mostra página de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recebe confirmação": {
+      "main": [
+        [
+          {
+            "node": "Busca pedido (confirmação)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca pedido (confirmação)": {
+      "main": [
+        [
+          {
+            "node": "Redes (confirmação)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redes (confirmação)": {
+      "main": [
+        [
+          {
+            "node": "Avalia confirmação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avalia confirmação": {
+      "main": [
+        [
+          {
+            "node": "Roteia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marca em execução": {
+      "main": [
+        [
+          {
+            "node": "Lê VPN da unidade modelo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê VPN da unidade modelo": {
+      "main": [
+        [
+          {
+            "node": "É correção?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cria a rede (clone)": {
+      "main": [
+        [
+          {
+            "node": "Rede criada?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara VLANs": {
+      "main": [
+        [
+          {
+            "node": "Aplica VLANs e Wi-Fi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara AutoVPN": {
+      "main": [
+        [
+          {
+            "node": "Configura AutoVPN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configura AutoVPN": {
+      "main": [
+        [
+          {
+            "node": "Lê firewall da rede nova",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê firewall da rede nova": {
+      "main": [
+        [
+          {
+            "node": "Tem seriais?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adiciona equipamentos": {
+      "main": [
+        [
+          {
+            "node": "Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado": {
+      "main": [
+        [
+          {
+            "node": "Registra resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra resultado": {
+      "main": [
+        [
+          {
+            "node": "Responde resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responde resultado": {
+      "main": [
+        [
+          {
+            "node": "Monta e-mail de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta e-mail de resultado": {
+      "main": [
+        [
+          {
+            "node": "Envia e-mail de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra rejeição": {
+      "main": [
+        [
+          {
+            "node": "Responde página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plano válido?": {
+      "main": [
+        [
+          {
+            "node": "Leituras do modelo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta de recusa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteia": {
+      "main": [
+        [
+          {
+            "node": "Marca em execução",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registra rejeição",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responde página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rede criada?": {
+      "main": [
+        [
+          {
+            "node": "Rede alvo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem seriais?": {
+      "main": [
+        [
+          {
+            "node": "Adiciona equipamentos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê Wi-Fi da rede nova": {
+      "main": [
+        [
+          {
+            "node": "Monta leituras de dependências",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aplica VLANs e Wi-Fi": {
+      "main": [
+        [
+          {
+            "node": "Prepara AutoVPN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedido anterior": {
+      "main": [
+        [
+          {
+            "node": "Planeja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É correção?": {
+      "main": [
+        [
+          {
+            "node": "Rede alvo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cria a rede (clone)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rede alvo": {
+      "main": [
+        [
+          {
+            "node": "Lê Wi-Fi da rede nova",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta leituras de dependências": {
+      "main": [
+        [
+          {
+            "node": "Lê dependências",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê dependências": {
+      "main": [
+        [
+          {
+            "node": "Prepara VLANs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leituras do modelo": {
+      "main": [
+        [
+          {
+            "node": "Lê modelo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê modelo": {
+      "main": [
+        [
+          {
+            "node": "Resume o que será clonado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resume o que será clonado": {
+      "main": [
+        [
+          {
+            "node": "Só planejamento?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Só planejamento?": {
+      "main": [
+        [
+          {
+            "node": "Resposta do planejamento",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Substitui pedidos pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

@@ -1,0 +1,851 @@
+{
+  "name": "Meraki Pulse | Inventário e endereçamento",
+  "nodes": [
+    {
+      "id": "6b858bb6-59fc-4c59-85e0-6b0e68ac3003",
+      "name": "Recebe consulta",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tipo_consulta",
+              "type": "string"
+            },
+            {
+              "name": "unidade",
+              "type": "string"
+            },
+            {
+              "name": "prefixo",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4b8ecedf-f4d0-4dcd-af83-32c32aa8ac55",
+      "name": "Organização",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "org",
+              "name": "id",
+              "type": "string",
+              "value": "<ORG_ID>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bc702cd4-eede-4ee2-9fdc-65d06eb75761",
+      "name": "Redes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Organização').first().json.id }}/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "5d911acf-4b0e-4dc7-b15b-f6bb81b371ea",
+      "name": "Dispositivos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Organização').first().json.id }}/devices",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "2d2ce3a4-8772-4406-92d9-8eb2b5366cab",
+      "name": "Status dos dispositivos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Organização').first().json.id }}/devices/statuses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "9e75677c-ee51-4b3f-9624-e8a4aed64656",
+      "name": "Sub-redes AutoVPN",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Organização').first().json.id }}/appliance/vpn/statuses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "300"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "dcee039c-7e8c-4970-a698-5c401b9142e7",
+      "name": "Peers VPN de terceiros",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Organização').first().json.id }}/appliance/vpn/thirdPartyVPNPeers",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": false,
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "e4e24dd5-abaa-46ee-812b-05f203b3554a",
+      "name": "Licenças",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Organização').first().json.id }}/licenses/overview",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": false,
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "cd6a081b-11e1-49cc-afd8-a85e10dfeecf",
+      "name": "Redes com MX",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Uma consulta de VLAN/rota por rede que tem MX (appliance)\nreturn $('Redes').all().map(i => i.json).filter(r => (r.productTypes || []).includes('appliance')).map(r => ({ json: { networkId: r.id, name: r.name } }));"
+      }
+    },
+    {
+      "id": "176af46d-95bb-4cfa-9dd0-e9568044c00a",
+      "name": "VLANs do MX",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/appliance/vlans",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": false,
+        "options": {
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "08da08da-cb08-4ca6-8622-ee5a1c32251f",
+      "name": "Itens para rotas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Reemite as redes com MX, na mesma ordem, para consultar as rotas estáticas\nreturn $('Redes com MX').all().map(i => ({ json: i.json }));"
+      }
+    },
+    {
+      "id": "d3ae1c1a-b0f8-4f4b-a5e6-d47ae0bcc490",
+      "name": "Rotas estáticas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/appliance/staticRoutes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": false,
+        "options": {
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "f9dfac8c-c01a-4b58-a3fb-d83138bad8b6",
+      "name": "Consolidar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// ======================================================================\n// Meraki | Inventário e endereçamento (somente leitura)\n// tipo_consulta: visao_geral | inventario | enderecamento | proximo_bloco | firmware_licencas\n// ======================================================================\nconst entrada = $('Recebe consulta').first().json;\nconst tipo = String(entrada.tipo_consulta || 'visao_geral').toLowerCase().trim();\nconst filtro = String(entrada.unidade || '').toLowerCase().trim();\nconst prefixoPedido = Number(entrada.prefixo) || 0;\n\nconst lista = (n) => { try { return $(n).all().map(i => i.json).filter(j => j && !j.error); } catch (e) { return []; } };\nconst redes = lista('Redes');\nconst devices = lista('Dispositivos');\nconst statuses = lista('Status dos dispositivos');\nconst vpnStatus = lista('Sub-redes AutoVPN');\nconst terceiros = (() => { const j = lista('Peers VPN de terceiros')[0] || {}; return j.peers || []; })();\nconst licencas = lista('Licenças')[0] || null;\nconst redesMx = $('Redes com MX').all().map(i => i.json);\nconst vlansResp = $('VLANs do MX').all().map(i => i.json);\nconst rotasResp = $('Rotas estáticas').all().map(i => i.json);\n\n// ---------- utilitários de IP ----------\nconst ip2n = (s) => String(s).split('.').reduce((a, o) => a * 256 + Number(o), 0);\nconst n2ip = (n) => [24, 16, 8, 0].map(b => Math.floor(n / 2 ** b) % 256).join('.');\nfunction cidr(c) {\n  const m = String(c || '').trim().match(/^(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})\\/(\\d{1,2})$/);\n  if (!m) return null;\n  const p = Number(m[2]); const tam = 2 ** (32 - p);\n  const ini = Math.floor(ip2n(m[1]) / tam) * tam;\n  return { cidr: n2ip(ini) + '/' + p, ini, fim: ini + tam - 1, prefixo: p };\n}\nconst sobrepoe = (a, b) => a.ini <= b.fim && b.ini <= a.fim;\nfunction sumario(ini, fim) {\n  for (let p = 32; p >= 8; p--) {\n    const t = 2 ** (32 - p); const b = Math.floor(ini / t) * t;\n    if (b + t - 1 >= fim) return { cidr: n2ip(b) + '/' + p, ini: b, fim: b + t - 1, prefixo: p };\n  }\n  return null;\n}\nconst privado = (c) => (c.ini >= ip2n('<IP>') && c.fim <= ip2n('<IP>')) || (c.ini >= ip2n('<IP>') && c.fim <= ip2n('<IP>')) || (c.ini >= ip2n('<IP>') && c.fim <= ip2n('<IP>'));\nconst moda = (arr) => { const m = {}; arr.forEach(v => m[v] = (m[v] || 0) + 1); return Object.entries(m).sort((a, b) => b[1] - a[1])[0]; };\n\nconst nomeRede = {}; redes.forEach(r => nomeRede[r.id] = r.name);\nconst casaFiltro = (nome) => !filtro || String(nome || '').toLowerCase().includes(filtro);\n\n// ---------- sub-redes em uso ----------\nconst usadas = [];\n// ---------- faixas reservadas das nuvens (GCP e Azure) ----------\n// Levantadas nos consoles em 01/12/2026 (GCP, Azure e anúncios BGP do Cloud Router ao vMX). Nenhum bloco novo pode cair aqui, mesmo que o Meraki não conheça a faixa.\nconst RESERVAS_NUVEM = [\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['Huawei Cloud vpc-<EMPRESA>-hw (la-south-2 Santiago; túnel VPN com o GCP; anunciado às unidades via BGP)', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['GCP rede default (modo automático) do <EMPRESA>-gcp e da Justech — isolada hoje, mas usa a faixa', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>'],\n  ['<NOME_DA_FAIXA>', '<CIDR>']\n];\nRESERVAS_NUVEM.forEach(([origem, faixa]) => { const c = cidr(faixa); if (c) usadas.push({ ...c, origem: 'Nuvem: ' + origem, rede: 'Nuvem', networkId: 'NUVEM' }); });\nconst vlansPorRede = {};\nredesMx.forEach((r, i) => {\n  const resp = vlansResp[i] || {};\n  const body = Array.isArray(resp.body) ? resp.body : [];\n  const vl = [];\n  for (const v of body) {\n    const c = cidr(v.subnet); if (!c) continue;\n    vl.push({ vlan: v.id, nome: v.name || '', subnet: c.cidr, gateway: v.applianceIp || '', dhcp: v.dhcpHandling || '' , _c: c });\n    usadas.push({ ...c, origem: 'VLAN ' + v.id + ' ' + (v.name || ''), rede: r.name, networkId: r.networkId });\n  }\n  vlansPorRede[r.networkId] = { rede: r.name, vlans: vl, semVlanApi: !body.length, erro: resp.error ? String(resp.error.message || resp.error).slice(0, 120) : '' };\n  const rr = rotasResp[i] || {};\n  for (const s of (Array.isArray(rr.body) ? rr.body : [])) {\n    const c = cidr(s.subnet); if (!c || !s.enabled) continue;\n    usadas.push({ ...c, origem: 'rota estática ' + (s.name || ''), rede: r.name, networkId: r.networkId });\n  }\n});\nconst exportadas = [];\nfor (const v of vpnStatus) {\n  for (const s of (v.exportedSubnets || [])) {\n    const c = cidr(s.subnet); if (!c) continue;\n    exportadas.push({ ...c, origem: 'AutoVPN ' + (s.name || ''), rede: v.networkName || nomeRede[v.networkId] || v.networkId, networkId: v.networkId });\n  }\n}\nexportadas.forEach(e => { if (!usadas.some(u => u.networkId === e.networkId && u.cidr === e.cidr)) usadas.push(e); });\nfor (const p of terceiros) {\n  for (const s of (p.privateSubnets || [])) {\n    const c = cidr(s); if (!c) continue;\n    usadas.push({ ...c, origem: 'VPN terceiros (' + (p.name || 'peer') + ')', rede: 'Peer ' + (p.name || ''), networkId: 'peer:' + (p.name || '') });\n  }\n}\n\n// ---------- conflitos (sobreposição entre redes diferentes no AutoVPN / peers) ----------\nconst noVpn = usadas.filter(u => u.origem.startsWith('AutoVPN') || u.origem.startsWith('VPN terceiros'));\nconst conflitos = [];\nfor (let a = 0; a < noVpn.length; a++) for (let b = a + 1; b < noVpn.length; b++) {\n  const x = noVpn[a], y = noVpn[b];\n  if (x.networkId === y.networkId) continue;\n  if (sobrepoe(x, y)) conflitos.push(x.cidr + ' (' + x.rede + ', ' + x.origem + ') x ' + y.cidr + ' (' + y.rede + ', ' + y.origem + ')');\n}\n\n// ---------- padrão de endereçamento por unidade ----------\nconst blocos = [];\nfor (const [nid, d] of Object.entries(vlansPorRede)) {\n  const cs = d.vlans.map(v => v._c).filter(privado);\n  if (!cs.length) continue;\n  const s = sumario(Math.min(...cs.map(c => c.ini)), Math.max(...cs.map(c => c.fim)));\n  if (s) blocos.push({ rede: d.rede, networkId: nid, bloco: s.cidr, prefixo: s.prefixo, ini: s.ini, fim: s.fim, vlans: d.vlans.length });\n}\nconst prefixoTipico = blocos.length ? Number(moda(blocos.map(b => b.prefixo))[0]) : 22;\nconst super16 = blocos.length ? moda(blocos.map(b => n2ip(Math.floor(b.ini / 65536) * 65536) + '/16'))[0] : '<CIDR>';\nconst sup = cidr(super16);\n\n// modelo de VLANs: a unidade com o prefixo típico e mais VLANs\nconst modelo = blocos.filter(b => b.prefixo === prefixoTipico).sort((a, b) => b.vlans - a.vlans)[0];\nconst vlanModelo = modelo ? vlansPorRede[modelo.networkId].vlans.map(v => ({ vlan: v.vlan, nome: v.nome, offset: v._c.ini - modelo.ini, prefixo: v._c.prefixo, gwOffset: v.gateway ? ip2n(v.gateway) - v._c.ini : 1 })) : [];\n\nfunction proximosLivres(prefixo, qtd) {\n  const tam = 2 ** (32 - prefixo);\n  const area = sup && sup.prefixo <= prefixo ? sup : cidr('<CIDR>');\n  const res = [];\n  for (let ini = area.ini; ini + tam - 1 <= area.fim && res.length < qtd; ini += tam) {\n    const cand = { ini, fim: ini + tam - 1 };\n    if (!usadas.some(u => sobrepoe(u, cand))) res.push(n2ip(ini) + '/' + prefixo);\n  }\n  return res;\n}\n\n// ---------- nomes ----------\nconst nomesMx = devices.filter(d => d.productType === 'appliance').map(d => d.name || '').filter(Boolean);\nconst padraoNome = nomesMx.map(n => n.match(/^([A-Z0-9]{2,4})([A-Z]{3})(\\d{3})$/)).filter(Boolean);\nconst sufixoNome = padraoNome.length ? moda(padraoNome.map(m => m[2]))[0] : '';\n\n// ---------- inventário ----------\nconst stMap = {}; statuses.forEach(s => stMap[s.serial] = s.status);\nconst porRede = {};\nfor (const d of devices) {\n  const nome = nomeRede[d.networkId] || '(sem rede)';\n  if (!casaFiltro(nome)) continue;\n  const r = porRede[nome] || (porRede[nome] = { rede: nome, dispositivos: [] });\n  r.dispositivos.push({ nome: d.name || '', modelo: d.model, tipo: d.productType, serial: d.serial, firmware: d.firmware || '', ip_lan: d.lanIp || '', status: stMap[d.serial] || 'desconhecido' });\n}\nconst offline = devices.filter(d => ['offline', 'dormant'].includes(stMap[d.serial])).map(d => (d.name || d.serial) + ' (' + d.model + ', ' + (nomeRede[d.networkId] || '-') + ', ' + stMap[d.serial] + ')');\nconst alerta = devices.filter(d => stMap[d.serial] === 'alerting').map(d => (d.name || d.serial) + ' (' + d.model + ', ' + (nomeRede[d.networkId] || '-') + ')');\n\n// ---------- firmware ----------\nconst famFw = {};\nfor (const d of devices) { const fam = String(d.model || '').replace(/[-\\d].*$/, '') || d.productType; (famFw[fam] = famFw[fam] || {})[d.firmware || 'n/d'] = ((famFw[fam] || {})[d.firmware || 'n/d'] || 0) + 1; }\nconst divergentes = [];\nfor (const d of devices) {\n  const fam = String(d.model || '').replace(/[-\\d].*$/, '') || d.productType;\n  const pred = moda(Object.entries(famFw[fam] || {}).flatMap(([fw, n]) => Array(n).fill(fw)));\n  if (pred && d.firmware && d.firmware !== pred[0]) divergentes.push((d.name || d.serial) + ' ' + d.model + ': ' + d.firmware + ' (maioria ' + pred[0] + ')');\n}\n\nconst totais = { redes: redes.length, redes_com_mx: redesMx.length, dispositivos: devices.length, por_tipo: devices.reduce((a, d) => (a[d.productType] = (a[d.productType] || 0) + 1, a), {}), offline: offline.length, alerting: alerta.length };\nconst lim = (arr, n) => arr.length > n ? arr.slice(0, n).concat(['... +' + (arr.length - n) + ' itens']) : arr;\nlet saida = { tipo_consulta: tipo, gerado_em: new Date().toISOString(), totais };\n\nif (tipo === 'inventario') {\n  saida.redes = lim(Object.values(porRede), filtro ? 50 : 40);\n  saida.offline = lim(offline, 30); saida.alerting = lim(alerta, 30);\n} else if (tipo === 'enderecamento') {\n  saida.reservas_nuvem_consideradas = RESERVAS_NUVEM.filter(([o, f]) => f.startsWith('10.180.')).map(([o, f]) => f + ' (' + o + ')');\n  saida.padrao = { supernet_predominante: super16, prefixo_tipico_por_unidade: '/' + prefixoTipico, unidades_analisadas: blocos.length };\n  saida.blocos_por_unidade = lim(blocos.filter(b => casaFiltro(b.rede)).map(b => b.rede + ': ' + b.bloco + ' (' + b.vlans + ' VLANs)'), 60);\n  if (filtro) saida.vlans = Object.values(vlansPorRede).filter(d => casaFiltro(d.rede)).map(d => ({ rede: d.rede, vlans: d.vlans.map(v => ({ vlan: v.vlan, nome: v.nome, subnet: v.subnet, gateway: v.gateway, dhcp: v.dhcp })), observacao: d.semVlanApi ? 'VLANs desativadas ou sem acesso (' + d.erro + ')' : '' }));\n  saida.vpn_terceiros = terceiros.map(p => (p.name || 'peer') + ': ' + (p.privateSubnets || []).join(', '));\n  saida.conflitos_autovpn = lim(conflitos, 30);\n} else if (tipo === 'proximo_bloco') {\n  const p = prefixoPedido || prefixoTipico;\n  const livres = proximosLivres(p, 3);\n  const base = livres[0] ? cidr(livres[0]) : null;\n  saida.padrao = { supernet_predominante: super16, prefixo_tipico_por_unidade: '/' + prefixoTipico, unidade_modelo: modelo ? modelo.rede + ' (' + modelo.bloco + ')' : 'n/d', convencao_nome_mx: sufixoNome ? 'SIGLA(3) + ' + sufixoNome + ' + sequencial(3), ex.: ' + (nomesMx.find(n => n.includes(sufixoNome)) || '') : 'não identificada' };\n  const apsModelo = modelo ? devices.filter(d => d.networkId === modelo.networkId && d.productType === 'wireless').map(d => d.name || d.serial).slice(0, 5) : [];\n  saida.padrao.exemplos_nome_ap_unidade_modelo = apsModelo.length ? apsModelo : 'sem APs na unidade modelo';\n  saida.padrao.exemplos_nome_mx = nomesMx.slice(0, 5);\n  saida.bloco_sugerido = livres[0] || 'nenhum bloco /' + p + ' livre em ' + super16;\n  saida.alternativas = livres.slice(1);\n  saida.vlans_sugeridas = base && p === prefixoTipico ? vlanModelo.map(v => ({ vlan: v.vlan, nome: v.nome, subnet: n2ip(base.ini + v.offset) + '/' + v.prefixo, gateway_mx: n2ip(base.ini + v.offset + v.gwOffset) })) : 'prefixo diferente do padrão: dividir o bloco manualmente seguindo as VLANs da unidade modelo';\n  saida.validacoes = ['Não sobrepõe nenhuma VLAN, sub-rede do AutoVPN, rota estática ou peer de VPN de terceiros (' + usadas.length + ' sub-redes verificadas)', 'Confirmar que o bloco não é usado fora da Meraki (Azure/GCP VNets, VPN de clientes, redes de fornecedores) antes de reservar'];\n  saida.conflitos_existentes = lim(conflitos, 10);\n} else if (tipo === 'sdwan') {\n  // ---------- Auditoria de SD-WAN (troca automática de WAN, failover e AutoVPN) ----------\n  const seguro = (nome) => { try { return $(nome).all().map(i => i.json); } catch (e) { return []; } };\n  const sel = seguro('Seleção de uplink');\n  const s2s = seguro('VPN site-to-site');\n  const cls = seguro('Classes de desempenho');\n  const upl = seguro('Status dos uplinks (org)').filter(j => j && j.serial);\n  const wansPorRede = {};\n  for (const u of upl) {\n    const ativas = (u.uplinks || []).filter(x => ['active', 'ready'].includes(x.status)).map(x => x.interface);\n    const cfg = (u.uplinks || []).filter(x => x.status !== 'not connected').map(x => x.interface + ':' + x.status);\n    wansPorRede[u.networkId] = { ativas, todas: cfg };\n  }\n  const unidades = [];\n  const cont = { sem_redundancia: 0, sem_troca_por_desempenho: 0, failover_imediato_off: 0, ativo_ativo_off: 0 };\n  redesMx.forEach((r, i) => {\n    if (!casaFiltro(r.name)) return;\n    const u = (sel[i] && sel[i].body) || null;\n    const v = (s2s[i] && s2s[i].body) || null;\n    const pc = (cls[i] && Array.isArray(cls[i].body)) ? cls[i].body : [];\n    const wans = wansPorRede[r.networkId] || { ativas: [], todas: [] };\n    const achados = [];\n    const ehHub = v && v.mode === 'hub';\n    if (!u) { achados.push('não foi possível ler a seleção de uplink (rede sem MX físico ou sem acesso)'); }\n    else {\n      if (wans.ativas.length < 2 && !ehHub) { achados.push('apenas ' + wans.ativas.length + ' WAN ativa/pronta (' + (wans.todas.join(', ') || 'sem dados') + '): sem redundância, não há para onde trocar'); cont.sem_redundancia++; }\n      const vpnPrefs = u.vpnTrafficUplinkPreferences || [];\n      const porDesempenho = vpnPrefs.filter(p => p.failOverCriterion === 'poorPerformance' && p.performanceClass);\n      if (!porDesempenho.length && !ehHub) { achados.push('troca por desempenho NÃO configurada no tráfego VPN: o MX só muda de WAN quando a WAN cai, não quando fica ruim (perda/latência)'); cont.sem_troca_por_desempenho++; }\n      const imediato = u.failoverAndFailback && u.failoverAndFailback.immediate && u.failoverAndFailback.immediate.enabled;\n      if (!imediato && !ehHub) { achados.push('failover/failback imediato desativado: as sessões demoram mais para migrar na queda'); cont.failover_imediato_off++; }\n      if (!u.activeActiveAutoVpnEnabled && wans.ativas.length >= 2 && !ehHub) { achados.push('AutoVPN ativo-ativo desativado: túnel só pela WAN principal, a troca leva mais tempo e a segunda WAN fica ociosa para VPN'); cont.ativo_ativo_off++; }\n      achados.push('config atual: WAN padrão ' + (u.defaultUplink || '-') + ', balanceamento ' + (u.loadBalancingEnabled ? 'ligado' : 'desligado') + ', ativo-ativo ' + (u.activeActiveAutoVpnEnabled ? 'ligado' : 'desligado') + ', regras VPN por desempenho ' + porDesempenho.length + ', classes customizadas ' + pc.length);\n    }\n    if (v && v.mode === 'spoke') {\n      const hubs = (v.hubs || []).map(x => nomeRede[x.hubId] || x.hubId);\n      if (hubs.length && !/google/i.test(hubs[0])) { achados.push('VERIFICAR: o 1º hub não é o vMX Google (ordem atual: ' + hubs.join(' > ') + '). A ordem decide o caminho quando o mesmo destino ou a rota padrão é anunciado por mais de um hub; se o workload principal está no Google, ele deve vir primeiro'); cont.hub_principal_verificar = (cont.hub_principal_verificar || 0) + 1; }\n      if (hubs.some(x => /azure/i.test(x))) { cont.azure_na_lista_de_hubs = (cont.azure_na_lista_de_hubs || 0) + 1; }\n    }\n    const classes = pc.map(k => ({ id: k.customPerformanceClassId, nome: k.name, perda_max: k.maxLossPercentage, latencia_max_ms: k.maxLatency, jitter_max_ms: k.maxJitter }));\n    unidades.push({ unidade: r.name, papel: v ? v.mode : 'n/d', wans_ativas: wans.ativas.join(', '), classes_desempenho_customizadas: classes, achados });\n  });\n  saida.resumo_sdwan = cont;\n  saida.unidades = lim(unidades, 30);\n  saida.como_corrigir = [\n    'Troca automática por qualidade: ação sdwan_desempenho (regra para todo o tráfego VPN com critério desempenho ruim). Classe: nativa VoIP ou, preferencialmente, uma classe customizada da unidade (ex.: perda máx. 5%, latência máx. 150 ms, jitter máx. 50 ms) criada uma vez no Dashboard em SD-WAN & traffic shaping > Custom performance classes; informe o ID dela em parametros.classe.',\n    'Ativar AutoVPN ativo-ativo nas unidades com duas WANs, para manter túneis nas duas e trocar em segundos.',\n    'Ativar failover e failback imediato (ação failover_imediato).',\n    'Unidades com uma WAN: a automação não resolve; precisam de segundo link (de outra operadora) ou de MG/5G como contingência.',\n    'Hubs: confirmar a ordem (vMX Google primeiro, se é onde fica o workload principal) e se o vMX Azure deve estar na lista das unidades (só se elas acessam recursos no Azure).'\n  ];\n} else if (tipo === 'firmware_licencas') {\n  saida.firmware_por_familia = famFw;\n  saida.firmware_divergente = lim(divergentes, 30);\n  saida.licencas = licencas ? { status: licencas.status, expira_em: licencas.expirationDate, dispositivos_licenciados: licencas.licensedDeviceCounts } : 'licenciamento por dispositivo ou sem acesso ao overview (consulte o Dashboard > Organization > License info)';\n  saida.offline = lim(offline, 20);\n} else {\n  saida.padrao_enderecamento = { supernet_predominante: super16, prefixo_tipico_por_unidade: '/' + prefixoTipico, unidades_analisadas: blocos.length };\n  saida.conflitos_autovpn = lim(conflitos, 10);\n  saida.offline = lim(offline, 15);\n  saida.firmware_divergente = lim(divergentes, 10);\n  saida.licencas = licencas ? { status: licencas.status, expira_em: licencas.expirationDate } : 'n/d';\n}\nreturn [{ json: saida }];"
+      }
+    },
+    {
+      "id": "bed80aeb-af8d-4d61-ae60-37a3fc96f3b7",
+      "name": "É auditoria SD-WAN?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        -200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2c7cd30b-fbc6-49b1-9ea0-99a5cc8bb7dd",
+              "leftValue": "={{ String($('Recebe consulta').first().json.tipo_consulta || '').toLowerCase().trim() }}",
+              "rightValue": "sdwan",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1bb05547-3145-4da2-8900-e7c4cebdd639",
+      "name": "Itens SD-WAN 1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "return $('Redes com MX').all().map(i => ({ json: i.json }));"
+      }
+    },
+    {
+      "id": "23fc476a-382b-489c-8e9f-293e62ef0bca",
+      "name": "Seleção de uplink",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        -400
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/appliance/trafficShaping/uplinkSelection",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "47a65467-f2a9-45cd-96e9-d2d1c2d718b5",
+      "name": "Itens SD-WAN 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "return $('Redes com MX').all().map(i => ({ json: i.json }));"
+      }
+    },
+    {
+      "id": "1f6c5e08-bb14-485d-838c-7d24e25f7b0c",
+      "name": "VPN site-to-site",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3520,
+        -400
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/appliance/vpn/siteToSiteVpn",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "ea35f209-e951-44c5-8fad-750ffa9310b6",
+      "name": "Itens SD-WAN 3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "return $('Redes com MX').all().map(i => ({ json: i.json }));"
+      }
+    },
+    {
+      "id": "2f0a1650-e9d5-4704-820a-4cee0f79d06a",
+      "name": "Classes de desempenho",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3960,
+        -400
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $json.networkId }}/appliance/trafficShaping/customPerformanceClasses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "e72cd27d-960a-4cf4-b7ff-e7fa209a0b81",
+      "name": "Status dos uplinks (org)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4180,
+        -400
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/organizations/{{ $('Organização').first().json.id }}/appliance/uplink/statuses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Recebe consulta": {
+      "main": [
+        [
+          {
+            "node": "Organização",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Organização": {
+      "main": [
+        [
+          {
+            "node": "Redes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redes": {
+      "main": [
+        [
+          {
+            "node": "Dispositivos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispositivos": {
+      "main": [
+        [
+          {
+            "node": "Status dos dispositivos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status dos dispositivos": {
+      "main": [
+        [
+          {
+            "node": "Sub-redes AutoVPN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sub-redes AutoVPN": {
+      "main": [
+        [
+          {
+            "node": "Peers VPN de terceiros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Peers VPN de terceiros": {
+      "main": [
+        [
+          {
+            "node": "Licenças",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Licenças": {
+      "main": [
+        [
+          {
+            "node": "Redes com MX",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redes com MX": {
+      "main": [
+        [
+          {
+            "node": "VLANs do MX",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VLANs do MX": {
+      "main": [
+        [
+          {
+            "node": "Itens para rotas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Itens para rotas": {
+      "main": [
+        [
+          {
+            "node": "Rotas estáticas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rotas estáticas": {
+      "main": [
+        [
+          {
+            "node": "É auditoria SD-WAN?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É auditoria SD-WAN?": {
+      "main": [
+        [
+          {
+            "node": "Itens SD-WAN 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consolidar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Itens SD-WAN 1": {
+      "main": [
+        [
+          {
+            "node": "Seleção de uplink",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seleção de uplink": {
+      "main": [
+        [
+          {
+            "node": "Itens SD-WAN 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Itens SD-WAN 2": {
+      "main": [
+        [
+          {
+            "node": "VPN site-to-site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VPN site-to-site": {
+      "main": [
+        [
+          {
+            "node": "Itens SD-WAN 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Itens SD-WAN 3": {
+      "main": [
+        [
+          {
+            "node": "Classes de desempenho",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classes de desempenho": {
+      "main": [
+        [
+          {
+            "node": "Status dos uplinks (org)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status dos uplinks (org)": {
+      "main": [
+        [
+          {
+            "node": "Consolidar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

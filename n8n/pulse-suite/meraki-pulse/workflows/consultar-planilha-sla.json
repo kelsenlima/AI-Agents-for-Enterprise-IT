@@ -1,0 +1,201 @@
+{
+  "name": "Meraki Pulse | Consultar planilha SLA",
+  "nodes": [
+    {
+      "id": "158536fa-a7a2-4732-962e-bd3dfd1f29b3",
+      "name": "Recebe consulta SLA",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "unidade",
+              "type": "string"
+            },
+            {
+              "name": "abas",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "64d33153-03a7-4bef-b7bf-e55fe1928003",
+      "name": "Ler SLA",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1DnhQDOliLtEtSKVo3ODRE3kbB_cyLMDg-2XNXw_gYFg",
+          "cachedResultName": "Meraki_SLA_Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "<ID>",
+          "cachedResultName": "SLA"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "6ee8742a-4127-4b48-b1c1-318fedf875d1",
+      "name": "Ler Estado",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1DnhQDOliLtEtSKVo3ODRE3kbB_cyLMDg-2XNXw_gYFg",
+          "cachedResultName": "Meraki_SLA_Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Estado"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "1db53db9-6305-470e-8b4b-ae69dd9f3683",
+      "name": "Ler Chamados",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1DnhQDOliLtEtSKVo3ODRE3kbB_cyLMDg-2XNXw_gYFg",
+          "cachedResultName": "Meraki_SLA_Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Chamados"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "be1fb452-4775-4f63-a2a2-90474535a8c3",
+      "name": "Monta resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const entrada = $('Recebe consulta SLA').first().json;\nconst termo = String(entrada.unidade || '').trim().toLowerCase();\nconst abasPedido = String(entrada.abas || 'todas').toLowerCase();\nconst quer = a => abasPedido === 'todas' || abasPedido === '' || abasPedido.includes(a);\nconst lista = n => { try { return $(n).all().map(i => i.json).filter(r => Object.keys(r).length > 0 && !r.error); } catch (e) { return []; } };\nconst casa = r => !termo || ['NOME', 'LOCALIDADE', 'ENDERECO', 'UNIDADE'].some(k => String(r[k] || '').toLowerCase().includes(termo));\nconst limpa = r => { const o = {}; for (const [k, v] of Object.entries(r)) { if (k !== 'row_number' && v !== '' && v != null) o[k] = v; } return o; };\nconst sla = lista('Ler SLA');\nconst slaFiltrado = sla.filter(casa);\nconst nomes = new Set(slaFiltrado.map(r => String(r.NOME || '').trim()).filter(Boolean));\nconst relacionado = r => !termo || nomes.has(String(r.NOME || '').trim()) || casa(r);\nconst out = { unidade_filtro: entrada.unidade || 'todas' };\nif (quer('sla')) out.sla = slaFiltrado.map(limpa);\nif (quer('chamados')) out.chamados = lista('Ler Chamados').filter(relacionado).map(limpa);\nif (quer('estado')) out.estado = lista('Ler Estado').filter(relacionado).map(limpa);\nif (termo && slaFiltrado.length === 0) out.aviso = 'Nenhuma linha da aba SLA corresponde a \"' + entrada.unidade + '\". Nomes disponíveis: ' + sla.map(r => r.NOME + (r.LOCALIDADE ? ' (' + r.LOCALIDADE + ')' : '')).join(', ');\nreturn [{ json: out }];"
+      }
+    }
+  ],
+  "connections": {
+    "Recebe consulta SLA": {
+      "main": [
+        [
+          {
+            "node": "Ler SLA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler SLA": {
+      "main": [
+        [
+          {
+            "node": "Ler Estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler Estado": {
+      "main": [
+        [
+          {
+            "node": "Ler Chamados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler Chamados": {
+      "main": [
+        [
+          {
+            "node": "Monta resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

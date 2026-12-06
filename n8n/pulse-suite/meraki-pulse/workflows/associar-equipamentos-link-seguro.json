@@ -1,0 +1,965 @@
+{
+  "name": "Meraki Pulse | Associar equipamentos (link seguro)",
+  "nodes": [
+    {
+      "id": "836e9986-185c-4540-bec6-6da37135753a",
+      "name": "Recebe pedido do agente",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "unidade",
+              "type": "string"
+            },
+            {
+              "name": "nome_mx",
+              "type": "string"
+            },
+            {
+              "name": "motivo",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f9189d66-483f-4277-82ad-ecfbdb718c03",
+      "name": "Redes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.meraki.com/api/v1/organizations/<ORG_ID>/networks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "perPage",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "4e2af76c-d795-45a0-964b-ae21ab92cf21",
+      "name": "Gera link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Gera um link seguro (token de uso único, 72h) para digitar os seriais fora do chat\nconst e = $('Recebe pedido do agente').first().json || {};\nconst redes = $('Redes').all().map(i => i.json).filter(r => r.id);\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\\s+/g, ' ').trim();\nconst u = norm(e.unidade);\nconst exato = redes.filter(r => norm(r.name) === u), parc = redes.filter(r => norm(r.name).includes(u));\nconst al = exato.length ? exato : parc;\nif (!u || !al.length) return [{ json: { ok: false, mensagem: 'Unidade \"' + e.unidade + '\" não encontrada.' } }];\nif (al.length > 1) return [{ json: { ok: false, mensagem: 'Mais de uma network combina: ' + al.map(r => r.name).join(', ') } }];\nconst rnd = () => (globalThis.crypto && globalThis.crypto.randomUUID) ? globalThis.crypto.randomUUID().replace(/-/g, '') : (Date.now().toString(16) + Math.random().toString(16).slice(2));\nconst agora = $now.setZone('America/Sao_Paulo');\nreturn [{ json: { ok: true, token: rnd() + rnd(), status: 'ativo', unidade: al[0].name, network_id: al[0].id, nome_mx: String(e.nome_mx || '').trim().toUpperCase(), criado_em: agora.toISO(), expira_em: agora.plus({ hours: 72 }).toISO(), motivo: String(e.motivo || '') } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "71ebabd9-90de-4a57-939b-3bc6d3c9dc39",
+      "name": "Unidade ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "16c93fcf-01c4-4e03-b127-3fd9b55c96bb",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "459876e2-c822-46f8-af64-9d6fda381b4b",
+      "name": "Registra link",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_associacoes"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "token": "={{ $('Gera link').first().json.token }}",
+            "status": "={{ $('Gera link').first().json.status }}",
+            "unidade": "={{ $('Gera link').first().json.unidade }}",
+            "network_id": "={{ $('Gera link').first().json.network_id }}",
+            "nome_mx": "={{ $('Gera link').first().json.nome_mx }}",
+            "criado_em": "={{ $('Gera link').first().json.criado_em }}",
+            "expira_em": "={{ $('Gera link').first().json.expira_em }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "token",
+              "displayName": "token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unidade",
+              "displayName": "unidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "network_id",
+              "displayName": "network_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nome_mx",
+              "displayName": "nome_mx",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "criado_em",
+              "displayName": "criado_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expira_em",
+              "displayName": "expira_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "87696afb-6959-47e3-b13c-071bf8839be7",
+      "name": "Monta e-mail do link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "const r = $('Gera link').first().json;\nconst REMETENTE = '<EMAIL>';\nconst NOME = 'Automação Infra';\nconst APROVADOR = '<EMAIL>';\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"robots\" content=\"noindex\"></head><body style=\"font-family:Arial,sans-serif;max-width:640px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst mascara = (s) => String(s).length >= 14 ? String(s).slice(0, 4) + '-****-' + String(s).slice(-4) : '****';\nconst BASE = \"<N8N_BASE_URL>\";\n\nconst link = BASE + '?t=' + r.token;\nconst venc = DateTime.fromISO(r.expira_em).setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm');\nconst html = '<div style=\"font-family:Arial,sans-serif;max-width:640px;color:#1f2937;line-height:1.45\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\"\n  + '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase\">Link seguro · Associar equipamentos Meraki</div>'\n  + '<h2 style=\"margin:4px 0 8px;color:#00223F\">Adicionar equipamentos em ' + esc(r.unidade) + '</h2>'\n  + (r.motivo ? '<p><b>Por que:</b> ' + esc(r.motivo) + '</p>' : '')\n  + '<p>O número de série funciona como uma <b>senha</b>: com ele, o equipamento pode ser associado a uma organização Meraki. Por isso ele não é pedido no chat. Digite os seriais só na página abaixo.</p>'\n  + '<p style=\"margin:18px 0\"><a href=\"' + link + '\" style=\"background:#0A82E0;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block\">Abrir página segura</a></p>'\n  + '<ul style=\"font-size:13px\"><li>Uso único, válido até <b>' + venc + '</b>.</li><li>Os seriais não ficam gravados: no registro aparecem mascarados (ex.: Q2XX-****-AB12).</li><li>Não encaminhe este e-mail.</li></ul></div>';\nconst b64 = t => Buffer.from(t, 'utf8').toString('base64');\nconst assunto = '[Link seguro] Associar equipamentos em ' + r.unidade;\n// Logo embutido no e-mail (inline, Content-ID): aparece mesmo quando o cliente bloqueia imagens externas\nconst LOGO_URL = '<URL>';\nconst LOGO_B64 = '<BASE64_BLOB>';\nconst BND = 'empresa_' + Date.now().toString(36);\nconst linhas76 = s => s.match(/.{1,76}/g).join('\\r\\n');\nconst mime = ['From: =?UTF-8?B?' + b64(NOME) + '?= <' + REMETENTE + '>', 'To: ' + APROVADOR, 'Reply-To: ' + REMETENTE, 'Subject: =?UTF-8?B?' + b64(assunto) + '?=', 'MIME-Version: 1.0', 'Content-Type: multipart/related; boundary=\"' + BND + '\"',\n  '',\n  '--' + BND,\n  'Content-Type: text/html; charset=UTF-8',\n  'Content-Transfer-Encoding: base64',\n  '',\n  linhas76(b64(html.split(LOGO_URL).join('cid:logo-<EMPRESA>'))),\n  '--' + BND,\n  'Content-Type: image/png; name=\"<EMPRESA>.png\"',\n  'Content-Transfer-Encoding: base64',\n  'Content-ID: <logo-<EMPRESA>>',\n  'Content-Disposition: inline; filename=\"<EMPRESA>.png\"',\n  '',\n  linhas76(LOGO_B64),\n  '--' + BND + '--',\n  ''].join('\\r\\n');\nreturn [{ json: { raw: Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '') } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "31568afb-234b-41a1-8455-2cbcfd0c5348",
+      "name": "Envia link ao aprovador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<URL>",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "fdb29140-4763-46cb-88e9-e8a6f0b80e77",
+      "name": "Resposta ao agente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r = $('Gera link').first().json;\nif (!r.ok) return [{ json: { status: 'erro', mensagem: r.mensagem } }];\nreturn [{ json: { status: 'link_enviado', unidade: r.unidade, mensagem: 'Link seguro enviado por e-mail ao aprovador (uso único, válido por 72h). Os seriais devem ser digitados SOMENTE nessa página, nunca no chat. Depois de associar, o resultado chega por e-mail com os seriais mascarados.' } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "fa57b590-053a-495e-9d49-f5712dbe4893",
+      "name": "Abre página",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        350
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "meraki-associar",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "7f251eb9-bf2e-4e42-9b4f-0490c9708d3a",
+      "name": "Busca link",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        350
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_associacoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "token",
+              "condition": "eq",
+              "keyValue": "={{ $json.query.t || \"-\" }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "e305b7ae-c419-4731-bc78-ebf4ed59ae74",
+      "name": "Monta formulário",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        350
+      ],
+      "parameters": {
+        "jsCode": "const q = $('Abre página').first().json.query || {};\nconst row = $input.first().json || {};\n\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"robots\" content=\"noindex\"></head><body style=\"font-family:Arial,sans-serif;max-width:640px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst mascara = (s) => String(s).length >= 14 ? String(s).slice(0, 4) + '-****-' + String(s).slice(-4) : '****';\nconst BASE = \"<N8N_BASE_URL>\";\n\nlet html;\nif (!row.token || row.token !== q.t) html = pagina('Link inválido', '<p>Peça um link novo ao Meraki Pulse.</p>');\nelse if (row.status !== 'ativo') html = pagina('Link já usado', '<p>Este link já foi usado ou cancelado. Peça um link novo ao Meraki Pulse.</p>');\nelse if (Date.parse(row.expira_em) < Date.now()) html = pagina('Link expirado', '<p>Peça um link novo ao Meraki Pulse.</p>');\nelse html = pagina('Adicionar equipamentos em ' + esc(row.unidade), '<p>Digite os números de série (um por linha ou separados por vírgula). Formato: Qxxx-xxxx-xxxx. Máximo de 20.</p><form method=\"POST\" action=\"' + BASE + '\" autocomplete=\"off\"><input type=\"hidden\" name=\"t\" value=\"' + esc(row.token) + '\"><textarea name=\"seriais\" rows=\"6\" style=\"width:100%;font-family:monospace;font-size:15px;padding:8px\" autocomplete=\"off\" spellcheck=\"false\" required></textarea><p style=\"font-size:13px;color:#6b7280\">Os seriais são usados só para associar os equipamentos e não ficam gravados.</p><button type=\"submit\" style=\"padding:12px 22px;background:#188038;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer\">Associar à network ' + esc(row.unidade) + '</button></form>');\nreturn [{ json: { html } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "703ea9d4-10dc-4b44-9427-35596c7aaea5",
+      "name": "Mostra formulário",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        350
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Monta formulário').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "2a48dfa5-baa2-4db7-b005-ed5b7151c2d0",
+      "name": "Recebe seriais",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        650
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "meraki-associar",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "a8f68eed-266d-46f2-b895-d0df09fe0d95",
+      "name": "Busca link (envio)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        650
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_associacoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "token",
+              "condition": "eq",
+              "keyValue": "={{ $json.body.t || \"-\" }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "56ff85a0-f87f-440a-b0f7-f77554370914",
+      "name": "Valida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        650
+      ],
+      "parameters": {
+        "jsCode": "// Valida token e seriais (os seriais não são gravados em lugar nenhum)\nconst b = $('Recebe seriais').first().json.body || {};\nconst row = $('Busca link (envio)').first().json || {};\n\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"robots\" content=\"noindex\"></head><body style=\"font-family:Arial,sans-serif;max-width:640px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst mascara = (s) => String(s).length >= 14 ? String(s).slice(0, 4) + '-****-' + String(s).slice(-4) : '****';\nconst BASE = \"<N8N_BASE_URL>\";\n\nconst seriais = [...new Set(String(b.seriais || '').toUpperCase().split(/[\\s,;]+/).filter(Boolean))];\nconst inval = seriais.filter(s => !/^Q[A-Z0-9]{3}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(s));\nlet ok = false, html = '';\nif (!row.token || row.token !== b.t) html = pagina('Link inválido', '<p>Nada foi feito.</p>');\nelse if (row.status !== 'ativo') html = pagina('Link já usado', '<p>Nada foi feito. Peça um link novo ao Meraki Pulse.</p>');\nelse if (Date.parse(row.expira_em) < Date.now()) html = pagina('Link expirado', '<p>Nada foi feito.</p>');\nelse if (!seriais.length) html = pagina('Nenhum serial informado', '<p>Volte e informe os seriais.</p>');\nelse if (seriais.length > 20) html = pagina('Muitos seriais', '<p>Máximo de 20 por vez. Nada foi feito.</p>');\nelse if (inval.length) html = pagina('Serial em formato inválido', '<p>' + inval.map(mascara).join(', ') + ' não está no formato Qxxx-xxxx-xxxx. Nada foi feito.</p>');\nelse ok = true;\nreturn [{ json: { ok, html, token: row.token || '', network_id: row.network_id || '', unidade: row.unidade || '', seriais, mascarados: seriais.map(mascara).join(', ') } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "7503918d-9106-4b7c-82d1-31f0e2f9de77",
+      "name": "Pode associar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        650
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "894995e3-4dba-4c2f-8301-2930333018e1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "f66e979e-a816-46cb-8a08-83486bc0751a",
+      "name": "Associa (claim)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        550
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Valida').first().json.network_id }}/devices/claim",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ serials: $('Valida').first().json.seriais }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "761119b6-9bf0-4eab-a920-0e3d59f2a578",
+      "name": "Lê equipamentos da network",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        550
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.meraki.com/api/v1/networks/{{ $('Valida').first().json.network_id }}/devices",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "ciscoMerakiApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "credentials": {
+        "ciscoMerakiApi": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "9ad15a79-fadf-4564-b252-bcc1c4cf6c7d",
+      "name": "Resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        550
+      ],
+      "parameters": {
+        "jsCode": "const v = $('Valida').first().json;\nconst c = $('Associa (claim)').first().json || {};\nconst d = (($('Lê equipamentos da network').first().json || {}).body) || [];\n\nconst esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst pagina = (titulo, corpo) => '<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"robots\" content=\"noindex\"></head><body style=\"font-family:Arial,sans-serif;max-width:640px;margin:32px auto;line-height:1.45;color:#1f2937;padding:0 12px\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<h2 style=\"color:#00223F;margin:12px 0 8px\">' + titulo + '</h2>' + corpo + '</body></html>';\nconst mascara = (s) => String(s).length >= 14 ? String(s).slice(0, 4) + '-****-' + String(s).slice(-4) : '****';\nconst BASE = \"<N8N_BASE_URL>\";\n\nconst erro = c.error ? String(c.error.message || '').replace(/Q[A-Z0-9]{3}-[A-Z0-9]{4}-[A-Z0-9]{4}/g, m => mascara(m)).slice(0, 300) : '';\nconst ok = !erro;\nconst novos = Array.isArray(d) ? d.filter(x => v.seriais.includes(String(x.serial).toUpperCase())).map(x => (x.model || '?') + ' ' + mascara(x.serial)) : [];\nconst titulo = ok ? 'Equipamentos associados a ' + v.unidade : 'Não associado';\nconst corpo = ok\n  ? '<p>Equipamentos na network: <b>' + (novos.join(', ') || v.mascarados) + '</b>.</p><p><b>Próximos passos:</b> ligar os equipamentos, nomear o MX e os APs no padrão e pedir ao Meraki Pulse a checagem de ativação (WANs e túnel).</p>'\n  : '<p><b>Nada foi associado.</b> Motivo informado pelo Meraki: ' + esc(erro) + '</p><p>Se o serial já está em outra organização, é preciso liberá-lo lá (ou abrir chamado com o fornecedor).</p>';\nreturn [{ json: { token: v.token, status: ok ? 'usado' : 'ativo', usado_em: $now.setZone('America/Sao_Paulo').toISO(), seriais_mascarados: v.mascarados, resultado: (ok ? 'associado: ' + (novos.join(', ') || v.mascarados) : 'erro: ' + erro).slice(0, 900), html: pagina((ok ? '✔ ' : '✖ ') + esc(titulo), corpo), titulo, corpo, unidade: v.unidade, ok } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "f13ab770-18c8-435e-bf2c-bd5a5c39b149",
+      "name": "Registra uso",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        550
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<WORKFLOW_ID>",
+          "cachedResultName": "meraki_associacoes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "token",
+              "condition": "eq",
+              "keyValue": "={{ $('Valida').first().json.token }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Resultado').first().json.status }}",
+            "usado_em": "={{ $('Resultado').first().json.usado_em }}",
+            "seriais_mascarados": "={{ $('Resultado').first().json.seriais_mascarados }}",
+            "resultado": "={{ $('Resultado').first().json.resultado }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "usado_em",
+              "displayName": "usado_em",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seriais_mascarados",
+              "displayName": "seriais_mascarados",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado",
+              "displayName": "resultado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "10120d27-b456-49e2-b401-7887538abf3d",
+      "name": "Responde resultado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1760,
+        550
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Resultado').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "cab5e34f-264c-4dbf-bf53-a101ed67f730",
+      "name": "Monta e-mail de resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        550
+      ],
+      "parameters": {
+        "jsCode": "const p = $('Resultado').first().json;\nconst REMETENTE = '<EMAIL>';\nconst NOME = 'Automação Infra';\nconst APROVADOR = '<EMAIL>, <EMAIL>';\nconst html = '<div style=\"font-family:Arial,sans-serif;max-width:640px;color:#1f2937;line-height:1.45\">' + \"<img src=\\\"<URL>\" alt=\\\"<EMPRESA>\\\" width=\\\"200\\\" style=\\\"display:block;width:200px;max-width:100%;height:auto;margin-bottom:16px;border:0\\\">\" + '<div style=\"font-size:12px;color:#6b7280;text-transform:uppercase\">Retorno · Associar equipamentos Meraki</div><h2 style=\"margin:4px 0 8px;color:' + (p.ok ? '#188038' : '#b3261e') + '\">' + p.titulo + '</h2>' + p.corpo + '</div>';\nconst b64 = t => Buffer.from(t, 'utf8').toString('base64');\nconst assunto = (p.ok ? '[Concluído] ' : '[Não associado] ') + 'Equipamentos em ' + p.unidade;\n// Logo embutido no e-mail (inline, Content-ID): aparece mesmo quando o cliente bloqueia imagens externas\nconst LOGO_URL = '<URL>';\nconst LOGO_B64 = '<BASE64_BLOB>';\nconst BND = 'empresa_' + Date.now().toString(36);\nconst linhas76 = s => s.match(/.{1,76}/g).join('\\r\\n');\nconst mime = ['From: =?UTF-8?B?' + b64(NOME) + '?= <' + REMETENTE + '>', 'To: ' + APROVADOR, 'Reply-To: ' + REMETENTE, 'Subject: =?UTF-8?B?' + b64(assunto) + '?=', 'MIME-Version: 1.0', 'Content-Type: multipart/related; boundary=\"' + BND + '\"',\n  '',\n  '--' + BND,\n  'Content-Type: text/html; charset=UTF-8',\n  'Content-Transfer-Encoding: base64',\n  '',\n  linhas76(b64(html.split(LOGO_URL).join('cid:logo-<EMPRESA>'))),\n  '--' + BND,\n  'Content-Type: image/png; name=\"<EMPRESA>.png\"',\n  'Content-Transfer-Encoding: base64',\n  'Content-ID: <logo-<EMPRESA>>',\n  'Content-Disposition: inline; filename=\"<EMPRESA>.png\"',\n  '',\n  linhas76(LOGO_B64),\n  '--' + BND + '--',\n  ''].join('\\r\\n');\nreturn [{ json: { raw: Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '') } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "a8bf7cdc-77fe-47f6-8f4c-b54021c171c9",
+      "name": "Envia e-mail de resultado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        550
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "<URL>",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "<SUA_CREDENCIAL>"
+        }
+      }
+    },
+    {
+      "id": "6467382a-c64c-4bc2-baea-bcefdd779e35",
+      "name": "Responde recusa",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        750
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Valida').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Recebe pedido do agente": {
+      "main": [
+        [
+          {
+            "node": "Redes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redes": {
+      "main": [
+        [
+          {
+            "node": "Gera link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gera link": {
+      "main": [
+        [
+          {
+            "node": "Unidade ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra link": {
+      "main": [
+        [
+          {
+            "node": "Monta e-mail do link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta e-mail do link": {
+      "main": [
+        [
+          {
+            "node": "Envia link ao aprovador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envia link ao aprovador": {
+      "main": [
+        [
+          {
+            "node": "Resposta ao agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Abre página": {
+      "main": [
+        [
+          {
+            "node": "Busca link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca link": {
+      "main": [
+        [
+          {
+            "node": "Monta formulário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta formulário": {
+      "main": [
+        [
+          {
+            "node": "Mostra formulário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recebe seriais": {
+      "main": [
+        [
+          {
+            "node": "Busca link (envio)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca link (envio)": {
+      "main": [
+        [
+          {
+            "node": "Valida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valida": {
+      "main": [
+        [
+          {
+            "node": "Pode associar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Associa (claim)": {
+      "main": [
+        [
+          {
+            "node": "Lê equipamentos da network",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lê equipamentos da network": {
+      "main": [
+        [
+          {
+            "node": "Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado": {
+      "main": [
+        [
+          {
+            "node": "Registra uso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registra uso": {
+      "main": [
+        [
+          {
+            "node": "Responde resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responde resultado": {
+      "main": [
+        [
+          {
+            "node": "Monta e-mail de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta e-mail de resultado": {
+      "main": [
+        [
+          {
+            "node": "Envia e-mail de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unidade ok?": {
+      "main": [
+        [
+          {
+            "node": "Registra link",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta ao agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pode associar?": {
+      "main": [
+        [
+          {
+            "node": "Associa (claim)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responde recusa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
