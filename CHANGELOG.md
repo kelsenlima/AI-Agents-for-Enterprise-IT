@@ -2,6 +2,16 @@
 
 Todas as mudanças relevantes deste repositório / All notable changes to this repository.
 
+## [2.3.0] - 2026-12-06
+
+### SOC Pulse: workflows completos / full workflows
+- 2 workflows n8n genéricos em `n8n/pulse-suite/soc-pulse/workflows`.
+
+### O que melhorou / What improved
+- **Inteligência de ameaças.** Reputação de IP, domínio ou hash em fontes externas (por exemplo Shodan InternetDB, GreyNoise e ipinfo) e checagem no catálogo CISA KEV, num único workflow.
+- **Histórico de chamados.** O sistema de chamados vira base de conhecimento em modo leitura: o agente encontra precedentes por IP, host ou tipo de alerta e mostra como foram tratados.
+- Somados às ferramentas do Qualys Pulse e do Meraki Pulse, o SOC Pulse entrega veredito e ação em 1 minuto de leitura, sem executar nada.
+
 ## [2.2.0] - 2026-12-06
 
 ### Qualys Pulse: workflows completos / full workflows
