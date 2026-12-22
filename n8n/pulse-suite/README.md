@@ -8,13 +8,14 @@
 
 ## Português
 
-A **Pulse Suite** é uma família de três agentes de IA para operações de TI, construídos com **n8n Agents** e um modelo de linguagem com bom uso de ferramentas. Os três compartilham o mesmo núcleo de governança: o agente investiga, explica e propõe; quem decide e aprova é uma pessoa.
+A **Pulse Suite** é uma família de três agentes de IA para operações de TI, construídos com **n8n Agents** e um modelo de linguagem com bom uso de ferramentas. Os três, e o fluxo complementar Survey Pulse, compartilham o mesmo núcleo de governança: o agente investiga, explica e propõe; quem decide e aprova é uma pessoa.
 
 | Agente | Papel | Pode alterar o ambiente? |
 |---|---|---|
 | [**Meraki Pulse**](meraki-pulse/) | Engenheiro de redes Cisco Meraki: links WAN, AutoVPN, Wi-Fi, firewall, traffic shaping, nova unidade, backup e restauração | Sim, **somente** via solicitação com dupla aprovação por e-mail, revalidação e janela |
 | [**Qualys Pulse**](qualys-pulse/) | Engenheiro de gestão de vulnerabilidades: KPIs, meta, priorização por risco real e plano de correção | Não. Só consulta |
 | [**SOC Pulse**](soc-pulse/) | Analista N2/N3 de segurança operacional: triagem de alertas, veredito e ação recomendada | Não. Só analisa e orienta |
+| [**Survey Pulse**](survey-pulse/) | Fluxo complementar ao Meraki Pulse: site survey preditivo de Wi-Fi a partir da planta baixa, com relatório interativo no estilo Ekahau | Não. Só simula e recomenda |
 
 ### O que evoluiu da v1 para a v2
 
@@ -67,19 +68,20 @@ Todos os agentes seguem as mesmas regras, independentemente do domínio:
 4. Substitua todos os marcadores `<...>` pelos valores do seu ambiente.
 5. Comece com as ferramentas de leitura. Ative as de escrita só depois de testar o fluxo de aprovação.
 
-> Os workflows completos (JSON) de cada agente estão na pasta `workflows/` de cada um: Meraki Pulse na [v2.1.0](https://github.com/kelsenlima/AI-Agents-for-Enterprise-IT/releases/tag/v2.1.0), Qualys Pulse na [v2.2.0](https://github.com/kelsenlima/AI-Agents-for-Enterprise-IT/releases/tag/v2.2.0) e SOC Pulse na [v2.3.0](https://github.com/kelsenlima/AI-Agents-for-Enterprise-IT/releases/tag/v2.3.0). A v1 do agente Meraki continua em [`../cisco-meraki-agent`](../cisco-meraki-agent/).
+> Os workflows completos (JSON) de cada agente estão na pasta `workflows/` de cada um: Meraki Pulse na [v2.1.0](https://github.com/kelsenlima/AI-Agents-for-Enterprise-IT/releases/tag/v2.1.0), Qualys Pulse na [v2.2.0](https://github.com/kelsenlima/AI-Agents-for-Enterprise-IT/releases/tag/v2.2.0) SOC Pulse na [v2.3.0](https://github.com/kelsenlima/AI-Agents-for-Enterprise-IT/releases/tag/v2.3.0) e Survey Pulse na [v2.4.0](https://github.com/kelsenlima/AI-Agents-for-Enterprise-IT/releases/tag/v2.4.0). A v1 do agente Meraki continua em [`../cisco-meraki-agent`](../cisco-meraki-agent/).
 
 ---
 
 ## English
 
-**Pulse Suite** is a family of three AI agents for IT operations, built with **n8n Agents** and a tool-calling language model. All three share the same governance core: the agent investigates, explains and proposes; a human decides and approves.
+**Pulse Suite** is a family of three AI agents for IT operations, built with **n8n Agents** and a tool-calling language model. All three, plus the companion Survey Pulse flow, share the same governance core: the agent investigates, explains and proposes; a human decides and approves.
 
 | Agent | Role | Can it change the environment? |
 |---|---|---|
 | [**Meraki Pulse**](meraki-pulse/) | Cisco Meraki network engineer: WAN links, AutoVPN, Wi-Fi, firewall, traffic shaping, new sites, backup and restore | Yes, **only** through a request with dual e-mail approval, revalidation and a change window |
 | [**Qualys Pulse**](qualys-pulse/) | Vulnerability management engineer: KPIs, target tracking, risk-based prioritization and remediation plans | No. Read-only |
 | [**SOC Pulse**](soc-pulse/) | L2/L3 security operations analyst: alert triage, verdict and recommended action | No. Analysis and guidance only |
+| [**Survey Pulse**](survey-pulse/) | Companion flow to Meraki Pulse: predictive Wi-Fi site survey from a floor plan, with an Ekahau-style interactive report | No. Simulation and recommendations only |
 
 ### What changed from v1 to v2
 
@@ -113,7 +115,7 @@ The biggest change was not the AI model. It was **governance**: every new capabi
 4. Replace every `<...>` placeholder with your own values.
 5. Start with read-only tools. Enable write tools only after testing the approval flow.
 
-> Full workflow exports (JSON) live in each agent's `workflows/` folder (releases v2.1.0, v2.2.0 and v2.3.0). Meraki agent v1 remains in [`../cisco-meraki-agent`](../cisco-meraki-agent/).
+> Full workflow exports (JSON) live in each agent's `workflows/` folder (releases v2.1.0, v2.2.0, v2.3.0 and v2.4.0). Meraki agent v1 remains in [`../cisco-meraki-agent`](../cisco-meraki-agent/).
 
 ---
 
