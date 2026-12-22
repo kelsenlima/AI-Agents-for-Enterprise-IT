@@ -11,7 +11,7 @@ Agentes de IA open source para operações de TI e infraestrutura corporativa, p
 | Agent | Platform | Description |
 |---|---|---|
 | [**Cisco Meraki ITOps**](n8n/cisco-meraki-agent) · v1.0.0 | n8n | Diagnoses Cisco Meraki WAN links, AutoVPN, and Wi-Fi using Dashboard API data; sends daily reports to Google Chat and proposes uplink changes subject to human approval. |
-| [**Pulse Suite**](n8n/pulse-suite) · v2.0.0 | n8n Agents | Three governed ITOps agents sharing one governance core: **Meraki Pulse** (network engineer, changes behind dual approval), **Qualys Pulse** (vulnerability KPIs and remediation plans, read-only) and **SOC Pulse** (security alert triage with verdict and action, read-only). / Três agentes de ITOps com o mesmo núcleo de governança. |
+| [**Pulse Suite**](n8n/pulse-suite) · v2.4.0 | n8n Agents | Three governed ITOps agents sharing one governance core: **Meraki Pulse** (network engineer, changes behind dual approval), **Qualys Pulse** (vulnerability KPIs and remediation plans, read-only) and **SOC Pulse** (security alert triage with verdict and action, read-only), plus **Survey Pulse**, a companion flow to Meraki Pulse for predictive Wi-Fi site surveys from a floor plan (Gemini + RF model, Ekahau-style report). / Três agentes de ITOps e um fluxo de site survey com o mesmo núcleo de governança. |
 
 ## Architecture / Arquitetura
 
@@ -22,7 +22,12 @@ Cada agente fica organizado em seu próprio diretório, agrupado pela plataforma
 ```text
 AI-Agents-for-Enterprise-IT/
 ├── n8n/
-│   └── cisco-meraki-agent/
+│   ├── cisco-meraki-agent/
+│   └── pulse-suite/
+│       ├── meraki-pulse/
+│       ├── qualys-pulse/
+│       ├── soc-pulse/
+│       └── survey-pulse/
 ├── .github/
 ├── LICENSE
 ├── README.md
