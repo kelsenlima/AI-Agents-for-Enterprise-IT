@@ -2,6 +2,18 @@
 
 Todas as mudanças relevantes deste repositório / All notable changes to this repository.
 
+## [2.4.0] - 2026-12-22
+
+### Survey Pulse: site survey preditivo de Wi-Fi / predictive Wi-Fi site survey
+- Novo fluxo complementar ao Meraki Pulse em `n8n/pulse-suite/survey-pulse`, com workflow genérico, relatório de exemplo e planta de exemplo.
+
+### O que ele traz / What it brings
+- **Da planta ao survey em cerca de um minuto.** Formulário no n8n recebe a planta; o Gemini no Vertex AI devolve contorno, ambientes com ocupantes e paredes com material em JSON estruturado.
+- **Cobertura e capacidade.** Quantidade e posição das antenas por sinal mínimo em 95% da área e por airtime e clientes por antena, no mesmo raciocínio do Ekahau.
+- **Bandas e canais.** Dual-band, tri-band com 6 GHz (Wi-Fi 6E/7), só 5 GHz ou só 2,4 GHz, com plano de canais e rádios 2,4 por antena.
+- **Relatório interativo.** Mapa de calor por banda, oito visualizações, requisitos aprovado/reprovado, antenas arrastáveis, link de internet recomendado, CSV e PDF assinado.
+- **Governança.** Não altera nada no Meraki: aplicar o plano no Dashboard continua com o Meraki Pulse, com aprovação humana.
+
 ## [2.3.0] - 2026-12-06
 
 ### SOC Pulse: workflows completos / full workflows
