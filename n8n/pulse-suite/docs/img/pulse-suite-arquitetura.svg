@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="840" viewBox="0 0 1200 840" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f6f3ec"/>
@@ -11,12 +11,12 @@
       <path d="M0,0 L10,5 L0,10 z" fill="#8c877e"/>
     </marker>
   </defs>
-  <rect width="1200" height="760" fill="url(#bg)"/>
+  <rect width="1200" height="840" fill="url(#bg)"/>
 
   <!-- header -->
   <text x="60" y="58" font-size="12" font-weight="600" letter-spacing="3.2" fill="#2f6b4f">N8N AGENTS · GOVERNED AI FOR ITOPS</text>
   <text x="58" y="104" font-size="40" font-family="Georgia, 'Times New Roman', serif" fill="#1b1b1b">Pulse Suite <tspan font-style="italic" fill="#2f6b4f">v2</tspan></text>
-  <text x="60" y="132" font-size="15" fill="#5a5650">Três agentes, um núcleo de governança. O agente investiga e propõe; a pessoa decide.</text>
+  <text x="60" y="132" font-size="15" fill="#5a5650">Três agentes e um fluxo de site survey, um núcleo de governança. O agente investiga e propõe; a pessoa decide.</text>
 
   <!-- human -->
   <g transform="translate(980,52)">
@@ -75,10 +75,24 @@
   <path d="M970 382 C970 410, 230 410, 230 384" fill="none" stroke="#8c877e" stroke-width="1.2" stroke-dasharray="3 4" marker-end="url(#arrg)"/>
   <text x="600" y="420" font-size="11.5" fill="#8c877e" text-anchor="middle">SOC Pulse reaproveita ferramentas do Qualys Pulse e do Meraki Pulse</text>
 
+
+  <!-- survey pulse (fluxo complementar ao Meraki Pulse) -->
+  <path d="M120 384 L120 446" stroke="#2f6b4f" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#arr)"/>
+  <g transform="translate(60,448)">
+    <rect width="1080" height="58" rx="12" fill="#ffffff" stroke="#2f6b4f" stroke-width="1.2"/>
+    <rect x="0" y="0" width="5" height="58" rx="2" fill="#2f6b4f"/>
+    <text x="24" y="25" font-size="17" font-family="Georgia, serif" fill="#1b1b1b">Survey Pulse</text>
+    <text x="24" y="45" font-size="10" font-weight="600" letter-spacing="1.4" fill="#2f6b4f">SITE SURVEY PREDITIVO</text>
+    <text x="236" y="27" font-size="12.5" fill="#3d3d3d">Planta baixa → Gemini (Vertex AI) lê paredes e ocupação → modelo de RF por cobertura e capacidade</text>
+    <text x="236" y="45" font-size="12.5" fill="#3d3d3d">→ relatório interativo no estilo Ekahau. Fluxo complementar ao Meraki Pulse.</text>
+    <rect x="896" y="18" width="166" height="22" rx="11" fill="#f4f1ea" stroke="#8c877e"/>
+    <text x="909" y="33" font-size="11" font-weight="600" fill="#5a5650">NÃO ALTERA O MERAKI</text>
+  </g>
+
   <!-- governance core -->
-  <g transform="translate(60,444)">
+  <g transform="translate(60,524)">
     <rect width="1080" height="118" rx="14" fill="rgba(47,107,79,0.07)" stroke="#2f6b4f" stroke-width="1.2"/>
-    <text x="24" y="34" font-size="11" font-weight="600" letter-spacing="2.6" fill="#2f6b4f">NÚCLEO DE GOVERNANÇA (IGUAL NOS TRÊS)</text>
+    <text x="24" y="34" font-size="11" font-weight="600" letter-spacing="2.6" fill="#2f6b4f">NÚCLEO DE GOVERNANÇA (IGUAL EM TODA A SUÍTE)</text>
     <g font-size="12.5" fill="#1b1b1b">
       <rect x="24" y="50" width="200" height="26" rx="13" fill="#fff" stroke="#cfc8bb"/><text x="38" y="68">Dados antes de opinião</text>
       <rect x="236" y="50" width="176" height="26" rx="13" fill="#fff" stroke="#cfc8bb"/><text x="250" y="68">Leitura por padrão</text>
@@ -91,14 +105,14 @@
   </g>
 
   <!-- platform -->
-  <g transform="translate(60,580)">
+  <g transform="translate(60,660)">
     <rect width="1080" height="56" rx="12" fill="#1f2a24"/>
     <text x="24" y="34" font-size="14" font-weight="600" fill="#f1ece3">n8n Agents</text>
     <text x="126" y="34" font-size="13" fill="#b8c2bb">· LLM com uso de ferramentas · skills · memória de sessão · workflows como ferramentas</text>
   </g>
 
   <!-- data sources -->
-  <g transform="translate(60,652)" font-size="12" fill="#3d3d3d">
+  <g transform="translate(60,732)" font-size="12" fill="#3d3d3d">
     <text x="0" y="16" font-size="11" font-weight="600" letter-spacing="2.4" fill="#8c877e">FONTES</text>
     <rect x="0" y="28" width="150" height="26" rx="6" fill="#fff" stroke="#cfc8bb"/><text x="12" y="46">Meraki Dashboard API</text>
     <rect x="160" y="28" width="120" height="26" rx="6" fill="#fff" stroke="#cfc8bb"/><text x="172" y="46">Planilha de SLA</text>
