@@ -26,6 +26,14 @@
 - [`10-logs-eventos.md`](agent/skills/10-logs-eventos.md)
 - [`11-backup-restauracao.md`](agent/skills/11-backup-restauracao.md)
 
+## Fluxo complementar: Survey Pulse / Companion flow: Survey Pulse
+
+**PT:** Antes de abrir uma unidade nova ou reformar um andar, o [**Survey Pulse**](../survey-pulse/) faz o site survey preditivo de Wi-Fi a partir da planta baixa: o Gemini lê paredes e ocupação, um modelo de RF define quantidade, posição e canais das antenas Meraki (CW91xx e MR) e o resultado é um relatório interativo no estilo Ekahau. Ele só simula e recomenda. Criar a rede, aplicar o plano e posicionar os APs no Dashboard continua aqui no Meraki Pulse, com dupla aprovação (skills `07-nova-unidade` e `02-diagnostico-wifi-mr`).
+
+**EN:** Before opening a new site, [**Survey Pulse**](../survey-pulse/) runs a predictive Wi-Fi site survey from the floor plan and recommends how many Meraki APs, where and on which channels. It never changes Meraki: applying the plan stays with Meraki Pulse, behind dual approval.
+
+![Survey Pulse](../survey-pulse/docs/img/survey-pulse-capa.png)
+
 ## Pré-requisitos / Prerequisites
 
 - n8n com Agents habilitado / n8n with Agents enabled
